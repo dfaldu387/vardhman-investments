@@ -26,7 +26,12 @@ export async function middleware(request: NextRequest) {
 
   const { pathname, search } = request.nextUrl;
 
-  const isAuthRoute = pathname === "/" || pathname.startsWith("/auth");
+  // Only the sign-in *page* bounces a signed-in visitor away. Everything under
+  // /auth is a route handler — /auth/signout in particular — and must be
+  // allowed to run: redirecting it here meant the POST never reached the
+  // handler, so the session was never destroyed and Sign out did nothing.
+  const isLoginPage = pathname === "/";
+  const isAuthHandler = pathname.startsWith("/auth/");
   const isAdminRoute = pathname.startsWith("/admin");
   const isClientRoute = pathname.startsWith("/portal");
   const isAccountRoute =
@@ -34,6 +39,9 @@ export async function middleware(request: NextRequest) {
     pathname === "/settings" ||
     pathname.startsWith("/profile/") ||
     pathname.startsWith("/settings/");
+
+  // Auth handlers are self-guarding and never render anything.
+  if (isAuthHandler) return response;
 
   if (!userId) {
     if (isAdminRoute || isClientRoute || isAccountRoute) {
@@ -48,7 +56,7 @@ export async function middleware(request: NextRequest) {
 
   const home = homeForRole(role);
 
-  if (isAuthRoute && !pathname.startsWith("/auth/callback")) {
+  if (isLoginPage) {
     const target = request.nextUrl.clone();
     const requested = request.nextUrl.searchParams.get("next");
     target.pathname =

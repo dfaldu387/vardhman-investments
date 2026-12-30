@@ -12,7 +12,8 @@
     "db:seed:sql": "tsx scripts/seed.ts --emit-sql",
     "verify:rls": "tsx scripts/verify-rls.ts",
     "verify:pages": "tsx scripts/verify-pages.ts",
-    "verify:uploads": "tsx scripts/verify-uploads.ts"
+    "verify:uploads": "tsx scripts/verify-uploads.ts",
+    "verify:signout": "tsx scripts/verify-signout.ts"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.3",
