@@ -20,16 +20,18 @@ async function readSession(request: NextRequest): Promise<Partial<SessionData>> 
   }
 }
 
+function buildUrl(request: NextRequest, pathname: string, search = ""): string {
+  const proto = request.headers.get("x-forwarded-proto") ?? "http";
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "localhost";
+  return `${proto}://${host}${pathname}${search}`;
+}
+
 export async function middleware(request: NextRequest) {
   const response = NextResponse.next();
   const { userId, role } = await readSession(request);
 
   const { pathname, search } = request.nextUrl;
 
-  // Only the sign-in *page* bounces a signed-in visitor away. Everything under
-  // /auth is a route handler — /auth/signout in particular — and must be
-  // allowed to run: redirecting it here meant the POST never reached the
-  // handler, so the session was never destroyed and Sign out did nothing.
   const isLoginPage = pathname === "/";
   const isAuthHandler = pathname.startsWith("/auth/");
   const isAdminRoute = pathname.startsWith("/admin");
@@ -40,16 +42,13 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/profile/") ||
     pathname.startsWith("/settings/");
 
-  // Auth handlers are self-guarding and never render anything.
   if (isAuthHandler) return response;
 
   if (!userId) {
     if (isAdminRoute || isClientRoute || isAccountRoute) {
-      const login = request.nextUrl.clone();
-      login.pathname = "/";
-      login.search =
+      const qs =
         pathname === "/" ? "" : `?next=${encodeURIComponent(`${pathname}${search}`)}`;
-      return NextResponse.redirect(login);
+      return NextResponse.redirect(buildUrl(request, "/", qs));
     }
     return response;
   }
@@ -57,19 +56,14 @@ export async function middleware(request: NextRequest) {
   const home = homeForRole(role);
 
   if (isLoginPage) {
-    const target = request.nextUrl.clone();
     const requested = request.nextUrl.searchParams.get("next");
-    target.pathname =
+    const dest =
       requested && requested.startsWith(home) ? requested.split("?")[0] : home;
-    target.search = "";
-    return NextResponse.redirect(target);
+    return NextResponse.redirect(buildUrl(request, dest));
   }
 
   if ((isAdminRoute && role !== "admin") || (isClientRoute && role !== "client")) {
-    const target = request.nextUrl.clone();
-    target.pathname = home;
-    target.search = "";
-    return NextResponse.redirect(target);
+    return NextResponse.redirect(buildUrl(request, home));
   }
 
   return response;
