@@ -1,7 +1,7 @@
 # Vardhman Investment
 
 Private wealth management and mutual fund distribution portal — a two-role
-Next.js application over Supabase Postgres with Row-Level Security.
+Next.js application over PostgreSQL with `iron-session` cookie auth.
 
 - **Owner** (`admin`) sees firm-wide AUM, every client, and controls what each
   client can see.
@@ -23,7 +23,9 @@ default.
 | Components | shadcn/ui conventions over Radix primitives, project-owned source in `src/components/ui` |
 | Charts | Recharts |
 | Icons | Lucide |
-| Data | Supabase — Postgres, Auth, Storage, RLS |
+| Data | PostgreSQL via `pg`, raw SQL |
+| Auth | `iron-session` sealed cookie, `bcryptjs` password hashes |
+| Files | Local filesystem under `UPLOAD_DIR`, streamed by an authenticated route |
 | Validation | Zod, on every Server Action |
 | Toasts | Sonner |
 | Theming | `next-themes` (class strategy, light / dark / system) |
@@ -40,47 +42,40 @@ npm install
 cp .env.local.example .env.local
 ```
 
-### 2. Point at a Supabase project
+### 2. Point at a PostgreSQL database
 
-Fill `.env.local`:
+Fill `.env.local` — see `.env.local.example` for the annotated version:
 
 ```
-NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon / publishable key>
-SUPABASE_SERVICE_ROLE_KEY=<service role key>   # server only, never shipped to the browser
+DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<database>
+SESSION_SECRET=<at least 32 characters>
+UPLOAD_DIR=/absolute/path/to/uploads
 SEED_DEFAULT_PASSWORD=Vardhman@2026
 ```
 
-**Or run everything locally** (Docker required):
+Generate the session secret with:
 
 ```bash
-npx supabase start          # prints the local URL and keys
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-This repository's `supabase/config.jsonc` is already set up for a local stack on
-ports `54421`+ (so it coexists with another local Supabase project on the
-defaults), with Studio and the log collector disabled — neither can bind its
-Docker volumes when a Linux Docker engine is driven from a Windows host. Re-enable
-them in `config.jsonc` if your Docker setup supports it.
+`SESSION_SECRET` seals the `vi_session` cookie; changing it signs everyone out.
+`UPLOAD_DIR` must be writable and **outside the web root** — the files under it
+are never statically served, only streamed by the download route after a
+permission check.
 
 ### 3. Apply the schema
 
 ```bash
-npx supabase db push          # hosted project
-# or
-npx supabase db reset         # local: re-applies migrations, then supabase/seed.sql
+psql "$DATABASE_URL" -f scripts/pg-schema.sql
 ```
 
-Migrations run in order:
+The file ends with `GRANT`s to a `vardhman` role. Create it first, or strip
+those lines if your `DATABASE_URL` user already owns the database:
 
-| File | Contents |
-|---|---|
-| `0001_schema.sql` | enums, five tables, indexes, `updated_at` triggers, the `handle_new_user` provisioning trigger, the private `client-reports` bucket |
-| `0002_rls.sql` | `is_admin()` / `client_has_permission()` helpers and every RLS policy |
-| `0003_functions.sql` | `admin_portfolio_totals()` and `admin_client_overview()` aggregate RPCs |
-
-Against a hosted project you can also paste the migration files into the SQL editor
-in order.
+```bash
+psql "$DATABASE_URL" -c "CREATE ROLE vardhman LOGIN PASSWORD '<password>'"
+```
 
 ### 4. Seed the demo book
 
@@ -88,10 +83,16 @@ in order.
 npm run db:seed
 ```
 
-Creates the auth users, profiles, permissions, 23 mutual fund folios, 14 bond
-positions and 23 documents — including an ITR acknowledgement per client, so the
-return-file path has something in it — and uploads a placeholder PDF for each
+Runs both seeders in order. Creates the users (bcrypt password hashes),
+profiles, permissions, 23 mutual fund folios, 14 bond positions and 23
+documents — including an ITR acknowledgement per client, so the return-file path
+has something in it — and writes a placeholder PDF under `UPLOAD_DIR` for each
 one so the download path is exercisable. Idempotent — safe to re-run.
+
+Both seeders read their roster from `scripts/seed-data.ts`, which is also what
+the verify scripts assert against. Keep it the single source: an earlier second
+copy of the names inside `pg-seed.ts` drifted and broke every assertion that
+matched a client by name.
 
 ```
 Owner    admin@vardhmaninvestment.in
@@ -106,10 +107,6 @@ Password Vardhman@2026   (or $SEED_DEFAULT_PASSWORD)
 
 The three clients with a revoked flag exist specifically so each gating path is
 visible without touching a switch.
-
-`npm run db:seed:sql > supabase/seed.sql` regenerates the portable SQL seed from
-the same dataset. That file resolves clients by e-mail and is a no-op until the
-matching auth users exist, so it is safe to run at any point.
 
 ### 5. Run
 
@@ -159,9 +156,8 @@ active filter so a surprising result set always has a visible cause.
 The owner publishes a document from `/admin/reports`, from a client's page, or
 from the upload icon on any customer row. `uploadReportAction` validates the
 form with Zod, checks the session role, confirms the target really is a client,
-writes the bytes to the private bucket with the service role, then records the
-metadata under the owner's own RLS — and deletes the object again if that
-insert fails, so a row never points at nothing.
+writes the bytes under `UPLOAD_DIR`, then records the metadata — and deletes the
+file again if that insert fails, so a row never points at nothing.
 
 Documents carry a `category` (`returns`, `statement`, `capital_gains`,
 `tax_proof`, `other`), the byte count, the MIME type, an optional note for the
@@ -181,58 +177,71 @@ a crafted filename cannot traverse the bucket.
 | `npm run dev` / `build` / `start` | Next.js |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (`next/core-web-vitals`, `next/typescript`) |
-| `npm run db:seed` | Load the demo book |
-| `npm run db:seed:sql` | Emit the dataset as SQL |
-| `npm run verify:rls` | Sign in as each seeded user and assert what RLS allows |
+| `npm run db:seed` | Load the demo book (accounts, then holdings and documents) |
+| `npm run verify:data` | Call the real loaders and assert they filter by permission |
 | `npm run verify:pages [url]` | Request every route as each role and assert the rendered HTML |
-| `npm run verify:uploads` | Publish a document, read it as the client, download it signed, then withdraw it |
+| `npm run verify:uploads [url]` | Publish a document, download it as its client, confirm everyone else is refused, then withdraw it |
+| `npm run verify:signout [url]` | Assert sign-out destroys the session, and re-check the route guards |
 
-All three verify scripts need a seeded database; `verify:pages` also needs a
-running server (defaults to `http://localhost:3100`).
+218 assertions in total. All four need a seeded database; all but `verify:data`
+also need a running server (defaults to `http://localhost:3100`).
+
+`verify:data` imports the loader functions directly. They are marked
+`server-only`, and `src/lib/auth.ts` pulls `next/navigation`, neither of which
+resolves in a plain Node process — so it runs under
+`scripts/tsconfig.verify.json`, which maps those two specifiers to stubs in
+`scripts/stubs/`. The app build never reads that tsconfig, and the loaders under
+test are untouched.
 
 ---
 
 ## Authorization
 
-Three layers. The database is the authority; the other two are defence in depth
-and better UX.
+**The database is no longer an authority.** `scripts/pg-schema.sql` defines no
+row-level security: grep it for `POLICY` and you will find none. Every rule is
+application-level, so a query written without its permission guard returns
+everything. Read that as a standing constraint on new code, not a detail.
 
-1. **`src/middleware.ts`** — refreshes the auth cookie on every request,
-   resolves the caller's role from `profiles`, and keeps each role inside its own
-   route tree. If Supabase Auth is unreachable the request is treated as signed
-   out: an outage must not become a bypass.
+1. **`src/middleware.ts`** — decodes the `vi_session` cookie, reads the caller's
+   role from it, and keeps each role inside its own route tree. Everything under
+   `/auth/` is passed straight through: these are route handlers that guard
+   themselves, and redirecting them here is what once broke sign-out entirely
+   (`verify:signout` exists to catch that regression).
 2. **Server guards** — `requireAdmin()` / `requireClient()` in `src/lib/auth.ts`
    re-assert the role inside the page itself, and every Server Action checks the
    session again before writing.
-3. **Row-Level Security** — `supabase/migrations/0002_rls.sql`.
+3. **Per-query filtering** — each loader applies the client's permission flags
+   itself. `loadClientPortfolio` skips the MF query entirely when
+   `view_mutual_funds` is false, rather than fetching and hiding.
 
-### Policy summary
+### What each role may reach
 
-| Table | Client | Owner |
+| Data | Client | Owner |
 |---|---|---|
-| `profiles` | reads own row; may edit contact details but **not** `role` | full access |
-| `client_permissions` | reads own flags, cannot write them | full access |
-| `mf_holdings` | own rows **only while `view_mutual_funds`** | full access |
-| `bond_holdings` | own rows **only while `view_bonds`** | full access |
-| `client_reports` | own rows (titles stay visible so a locked row can render) | full access |
-| `app_settings` | reads the row (store links, support address), cannot write it | full access |
-| `storage.objects` (`client-reports`) | no policy — no direct access at all | full access |
+| `profiles` | own row; may edit name and phone, never `role`, `email` or `pan_masked` | all rows |
+| `client_permissions` | reads own flags, never writes them | reads and writes |
+| `mf_holdings` | own rows **only while `view_mutual_funds`** | all rows |
+| `bond_holdings` | own rows **only while `view_bonds`** | all rows |
+| `client_reports` | own rows — titles stay visible so a locked row can render | all rows |
+| document bytes | own files **only while `can_download_reports`** | all files |
+| `app_settings` | reads store links and support address, never writes | reads and writes |
 
-Revoking `view_mutual_funds` removes those rows from *every* query, not just the
-UI — the client's portfolio total is recomputed from what remains, so the
-headline figure always equals the sum of what is on screen.
-
-`is_admin()` and `client_has_permission()` are `SECURITY DEFINER` with a pinned
-`search_path`, so reading `profiles.role` from inside a `profiles` policy does
-not recurse.
+Revoking `view_mutual_funds` removes those rows from the query, not just the UI —
+the portfolio total is recomputed from what remains, so the headline figure
+always equals the sum of what is on screen. `verify:data` asserts that equality
+for every seeded client, and `verify:pages` confirms the withheld figure appears
+nowhere in the HTML.
 
 ### Report downloads
 
-`file_url` is a path inside the **private** `client-reports` bucket, never a
-public URL. Clients hold no storage policy, so the only route to the bytes is
-`getReportDownloadUrlAction`, which verifies `can_download_reports` server-side
-and then mints a 60-second signed URL with the service role. Turning the flag
-off blocks the download itself, not merely the button.
+`file_url` is a path relative to `UPLOAD_DIR`, which sits outside the web root —
+nothing under it is statically served. The only route to the bytes is
+`GET /api/reports/[id]/download`, which checks the session, that the report
+belongs to the caller, and `can_download_reports`, before reading the file. So
+turning the flag off blocks the download itself, not merely the button.
+
+`verify:uploads` asserts each refusal separately: 401 anonymous, 403 for another
+client, and 403 for a client who owns the document but has downloads revoked.
 
 ---
 
@@ -260,23 +269,24 @@ src/
     portal/                     PortfolioSummary, HoldingsPanel, ReportsSection, AppDownloadCard
     auth/                       LoginForm
   lib/
-    supabase/{client,server,admin,middleware}.ts
+    db.ts                       pg Pool · query · queryOne
+    session.ts                  iron-session cookie
     auth.ts  format.ts  portfolio.ts  client-portfolio.ts  market.ts  validations.ts
     settings.ts  admin-customers.ts  admin-client-detail.ts  admin-documents.ts
     env.ts  utils.ts
   types/database.ts
 server/actions/                 auth · permissions · bonds · clients · reports · account
-supabase/
-  migrations/                   0001_schema · 0002_rls · 0003_functions · 0004_reports_and_settings
-  seed.sql                      generated, portable
-scripts/                        seed-data · seed · make-pdf · verify-rls · verify-pages · verify-uploads
+scripts/
+  pg-schema.sql                 tables, enums, indexes, triggers, grants
+  pg-seed.ts  pg-seed-holdings.ts  seed-data.ts  make-pdf.ts
+  test-session.ts               shared cookie sealing for the verify scripts
+  tsconfig.verify.json  stubs/  so verify-data can import server-only loaders
+  verify-data · verify-pages · verify-uploads · verify-signout
 ```
 
-Row types in `src/types/database.ts` are declared as `type`, not `interface` —
-interfaces get no implicit index signature and so fail Supabase's
-`GenericTable` constraint, which silently degrades every query result to
-`never`. Regenerate with
-`npx supabase gen types typescript --project-id <ref> --schema public`.
+`supabase/migrations/` is retained for history only; `scripts/pg-schema.sql` is
+what actually builds the database. The RLS policies in `0002_rls.sql` are **not**
+in force — see Authorization above.
 
 ---
 
@@ -371,10 +381,22 @@ the account menu lives in the header rather than a sidebar footer.
 
 - No automated browser/visual regression pass. `verify:pages` asserts rendered
   HTML, not layout, and no screenshots were taken.
-- The upload and download **Server Actions** are verified through the same data
-  path they take (`verify:uploads`), not by invoking the actions over HTTP —
-  Next.js action endpoints are keyed by a build-time id that is impractical to
-  address from a script.
+- **No row-level security.** `scripts/pg-schema.sql` carries none, so every
+  permission rule is application-level and a query written without its guard
+  returns everything. `verify:data` reports the policy count and asserts the
+  loaders that exist; it cannot catch a new one that forgets. Restoring
+  database-level enforcement is the single largest outstanding item.
+- **Sign-out does not revoke the token.** `iron-session` is stateless, so a
+  cookie captured before sign-out stays valid for its full 7-day `maxAge`.
+  Revocation needs a server-side session store or a token-version column.
+- The upload **Server Action** is verified through the same data path it takes
+  (`verify:uploads`), not by invoking the action over HTTP — Next.js action
+  endpoints are keyed by a build-time id that is impractical to address from a
+  script. The *download* route is a plain route handler and **is** exercised
+  over HTTP, as each role.
+- `GET /api/reports/[id]/download` sets `Content-Disposition` without a file
+  extension, so browsers save e.g. `FY-2025-26-annual-statement` with no
+  `.pdf`.
 - Mutual fund holdings are read-only in the UI; the owner can add and edit bonds
   but folios are expected to arrive from a CAMS/KFintech feed.
 - `xirr` is stored, not computed. `blended_xirr` is the value-weighted average
