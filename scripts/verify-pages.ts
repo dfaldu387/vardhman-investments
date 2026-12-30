@@ -17,6 +17,7 @@ config({ path: ".env.local" });
 const BASE = process.argv[2] ?? "http://localhost:3100";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const service = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const password = process.env.SEED_DEFAULT_PASSWORD ?? "Vardhman@2026";
 
 let failures = 0;
@@ -41,6 +42,22 @@ async function cookieFor(email: string): Promise<string> {
   if (error) throw new Error(`sign-in failed for ${email}: ${error.message}`);
 
   return [...jar.entries()].map(([n, v]) => `${n}=${encodeURIComponent(v)}`).join("; ");
+}
+
+/** Resolves a seeded client's user id through the service role. */
+async function idFor(email: string): Promise<string> {
+  const res = await fetch(
+    `${url}/rest/v1/profiles?email=eq.${encodeURIComponent(email)}&select=id`,
+    {
+      headers: {
+        apikey: service,
+        Authorization: `Bearer ${service}`,
+      },
+    },
+  );
+  const rows = (await res.json()) as { id: string }[];
+  if (!rows?.[0]?.id) throw new Error(`no profile for ${email}`);
+  return rows[0].id;
 }
 
 async function get(path: string, cookie?: string) {
@@ -109,6 +126,10 @@ async function main() {
   check("lists a bond issuer", arjunPortal.body.includes("REC Limited"));
   check("shows the app download card", arjunPortal.body.includes("Track the markets on your phone"));
   check("offers report downloads", arjunPortal.body.includes("Download"));
+  check(
+    "lists the uploaded tax return file",
+    arjunPortal.body.includes("ITR-2 Acknowledgement"),
+  );
   check("shows no revoked-section notice", !arjunPortal.body.includes("not enabled on your portal view"));
   const arjunAdmin = await get("/admin", arjunCookie);
   check("/admin bounces the client to /portal", arjunAdmin.status === 307 && arjunAdmin.location?.endsWith("/portal") === true, `${arjunAdmin.status} → ${arjunAdmin.location}`);
@@ -167,6 +188,185 @@ async function main() {
   const ananyaReports = await get("/portal/reports", ananyaCookie);
   check("/portal/reports renders", ananyaReports.status === 200, `${ananyaReports.status}`);
   check("reports page is locked too", ananyaReports.body.includes("Locked"));
+
+  // ----------------------------------------------- owner: new surfaces ---
+  console.log("\nOwner · customers, documents and account");
+  const customers = await get("/admin/customers", owner);
+  check("/admin/customers renders", customers.status === 200, `${customers.status}`);
+  check(
+    "lists every seeded client",
+    SEED_CLIENTS.every((c) => customers.body.includes(c.full_name)),
+  );
+  check(
+    "offers the access / holdings / size filters",
+    customers.body.includes('aria-label="Filter by portal access"') &&
+      customers.body.includes('aria-label="Filter by asset class held"') &&
+      customers.body.includes('aria-label="Filter by portfolio size"'),
+  );
+  check("offers sorting", customers.body.includes('aria-label="Sort clients"'));
+  check("offers a search field", customers.body.includes('aria-label="Search clients"'));
+  check("flags restricted accounts", customers.body.includes("Restricted"));
+
+  const arjunId = await idFor("arjun.mehta@example.in");
+  const clientPage = await get(`/admin/customers/${arjunId}`, owner);
+  check("/admin/customers/[id] renders", clientPage.status === 200, `${clientPage.status}`);
+  check("names the client", clientPage.body.includes("Arjun Mehta"));
+  check("shows the masked PAN", /[A-Z]{5}\*{4}[A-Z]/.test(clientPage.body));
+  check("shows portal access switches", (clientPage.body.match(/role="switch"/g) ?? []).length >= 3);
+  check("lists the client's documents", clientPage.body.includes("Annual Portfolio Statement"));
+  check("offers a document upload", clientPage.body.includes("Upload"));
+  check("offers Add bond", clientPage.body.includes("Add bond"));
+
+  const badClient = await get("/admin/customers/not-a-uuid", owner);
+  check("rejects a malformed client id", badClient.status === 404, `${badClient.status}`);
+  const missingClient = await get(
+    "/admin/customers/00000000-0000-0000-0000-000000000000",
+    owner,
+  );
+  check(
+    "rejects an unknown client id",
+    missingClient.status === 404,
+    `${missingClient.status}`,
+  );
+  const ownerAsClient = await get(`/admin/customers/${await idFor("admin@vardhmaninvestment.in")}`, owner);
+  check(
+    "the owner's own profile is not a client page",
+    ownerAsClient.status === 404,
+    `${ownerAsClient.status}`,
+  );
+
+  const adminReports = await get("/admin/reports", owner);
+  check("/admin/reports renders", adminReports.status === 200, `${adminReports.status}`);
+  check("lists a seeded ITR document", adminReports.body.includes("ITR-2 Acknowledgement"));
+  check("labels the returns category", adminReports.body.includes("Income tax return"));
+  check(
+    "offers the document filters",
+    adminReports.body.includes('aria-label="Filter by client"') &&
+      adminReports.body.includes('aria-label="Filter by document type"') &&
+      adminReports.body.includes('aria-label="Filter by financial year"') &&
+      adminReports.body.includes('aria-label="Filter by client download access"'),
+  );
+  check("offers an upload control", adminReports.body.includes("Upload"));
+
+  const ownerProfile = await get("/profile", owner);
+  check("/profile renders for the owner", ownerProfile.status === 200, `${ownerProfile.status}`);
+  check("shows the Owner badge", ownerProfile.body.includes("Owner"));
+  check("has no client permission panel", !ownerProfile.body.includes("What you can see"));
+
+  const ownerSettings = await get("/settings", owner);
+  check("/settings renders for the owner", ownerSettings.status === 200, `${ownerSettings.status}`);
+  check("offers the theme choice", ownerSettings.body.includes("System"));
+  check(
+    "offers firm defaults",
+    ownerSettings.body.includes("Default access for new clients"),
+  );
+  check("offers the store links", ownerSettings.body.includes("Mobile app links"));
+
+  // --------------------------------------------- client: new surfaces ---
+  console.log("\nArjun Mehta · holdings, app and account");
+  const holdings = await get("/portal/holdings", arjunCookie);
+  check("/portal/holdings renders", holdings.status === 200, `${holdings.status}`);
+  check("lists an MF scheme", holdings.body.includes("HDFC Flexi Cap Fund"));
+  check(
+    "offers folio search, registrar filter and sorting",
+    holdings.body.includes('aria-label="Search your folios"') &&
+      holdings.body.includes('aria-label="Filter by registrar"') &&
+      holdings.body.includes('aria-label="Sort folios"'),
+  );
+  check(
+    "offers a bonds tab (its own filters mount with it)",
+    /role="tab"[^>]*>Bonds/.test(holdings.body) || holdings.body.includes("Bonds &amp; debentures"),
+  );
+
+  const appPage = await get("/portal/app", arjunCookie);
+  check("/portal/app renders", appPage.status === 200, `${appPage.status}`);
+  check("names both stores", appPage.body.includes("App Store") && appPage.body.includes("Google Play"));
+  check(
+    "is honest when no store link is configured",
+    appPage.body.includes("Not available yet") ||
+      appPage.body.includes("QR code linking to"),
+  );
+
+  const clientProfile = await get("/profile", arjunCookie);
+  check("/profile renders for a client", clientProfile.status === 200, `${clientProfile.status}`);
+  check("shows the Investor badge", clientProfile.body.includes("Investor"));
+  check("lists the client's own permissions", clientProfile.body.includes("What you can see"));
+
+  const clientSettings = await get("/settings", arjunCookie);
+  check("/settings renders for a client", clientSettings.status === 200, `${clientSettings.status}`);
+  check("hides the firm defaults", !clientSettings.body.includes("Default access for new clients"));
+  check("offers support contact", clientSettings.body.includes("Help and support"));
+
+  // ------------------------------------------------- cross-role guards ---
+  console.log("\nRole separation on the new routes");
+  for (const route of ["/admin/customers", "/admin/reports", `/admin/customers/${arjunId}`]) {
+    const res = await get(route, arjunCookie);
+    check(
+      `${route} bounces a client to /portal`,
+      res.status === 307 && res.location?.endsWith("/portal") === true,
+      `${res.status} → ${res.location}`,
+    );
+  }
+  for (const route of ["/portal/holdings", "/portal/app"]) {
+    const res = await get(route, owner);
+    check(
+      `${route} bounces the owner to /admin`,
+      res.status === 307 && res.location?.endsWith("/admin") === true,
+      `${res.status} → ${res.location}`,
+    );
+  }
+  for (const route of ["/profile", "/settings", "/portal/holdings", "/admin/customers"]) {
+    const res = await get(route);
+    check(
+      `${route} redirects an anonymous visitor to sign in`,
+      res.status === 307 && (res.location ?? "").includes("next="),
+      `${res.status} → ${res.location}`,
+    );
+  }
+
+  // ------------------------------------------------------- shell & theme ---
+  console.log("\nShell, theme and ticker");
+  check(
+    "theme is applied before paint (no flash)",
+    customers.body.includes("localStorage.getItem"),
+  );
+  check(
+    "sidebar collapse is an icon control",
+    customers.body.includes('aria-label="Collapse sidebar"') ||
+      customers.body.includes('aria-label="Expand sidebar"'),
+  );
+  check(
+    "sign-out is in the account menu, not a sidebar footer",
+    !customers.body.includes('action="/auth/signout"'),
+  );
+  check("account menu is present", /aria-label="Account menu for /.test(customers.body));
+  check("ticker reports a market status", /Open|Closed|Pre-open/.test(customers.body));
+  check("ticker is labelled simulated", customers.body.includes("Simulated"));
+
+  // The user-visible complaint was that the indices never moved. Prove the feed
+  // actually advances rather than returning a frozen snapshot.
+  const firstTick = await get("/api/market", owner);
+  await new Promise((resolve) => setTimeout(resolve, 6_000));
+  const secondTick = await get("/api/market", owner);
+  const a = JSON.parse(firstTick.body) as {
+    quotes: { symbol: string; last: number }[];
+    status: string;
+    statusLabel: string;
+  };
+  const b = JSON.parse(secondTick.body) as { quotes: { symbol: string; last: number }[] };
+  check("/api/market answers a signed-in caller", firstTick.status === 200, `${firstTick.status}`);
+  check("quotes cover all three indices", a.quotes.length === 3);
+  check(
+    "index levels advance between ticks",
+    a.quotes.some((q, i) => q.last !== b.quotes[i]?.last),
+    `${a.quotes.map((q) => q.last).join(", ")} → ${b.quotes.map((q) => q.last).join(", ")}`,
+  );
+  check(
+    "the feed reports an honest market status",
+    ["open", "pre-open", "closed", "weekend", "holiday"].includes(a.status) &&
+      a.statusLabel.length > 0,
+    `${a.status} — ${a.statusLabel}`,
+  );
 
   console.log(failures === 0 ? "\nAll route checks passed.\n" : `\n${failures} check(s) FAILED.\n`);
   process.exit(failures === 0 ? 0 : 1);

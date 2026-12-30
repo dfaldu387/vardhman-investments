@@ -1,85 +1,219 @@
 @import "tailwindcss";
 
+/* Class-based dark mode, driven by next-themes. */
+@custom-variant dark (&:is(.dark *));
+
 /* ------------------------------------------------------------------
-   Vardhman Investment — institutional fintech design tokens
-   Light slate canvas · white cards · 1px borders · deep navy accent
-   Series colours are the validated 3-slot categorical palette
-   (blue / orange / aqua) — see README "Design system".
+   Vardhman Investment — institutional fintech design tokens.
+
+   Semantic values live on :root / .dark so they can swap at runtime;
+   @theme inline maps Tailwind utilities onto those variables rather
+   than copying their values at build time.
+
+   Series colours are the validated 3-slot categorical palette. Both
+   modes clear the all-pairs CVD and normal-vision separation floors
+   on their own surface — see README "Chart colour".
    ------------------------------------------------------------------ */
 
-@theme {
-  --color-canvas: hsl(213 28% 96.5%);
-  --color-background: hsl(0 0% 100%);
-  --color-foreground: hsl(215 30% 17%);
+@layer base {
+  :root {
+    color-scheme: light;
 
-  --color-card: hsl(0 0% 100%);
-  --color-card-foreground: hsl(215 30% 17%);
+    --canvas: hsl(213 28% 96.5%);
+    --background: hsl(0 0% 100%);
+    --foreground: hsl(215 30% 17%);
 
-  --color-popover: hsl(0 0% 100%);
-  --color-popover-foreground: hsl(215 30% 17%);
+    --card: hsl(0 0% 100%);
+    --card-foreground: hsl(215 30% 17%);
+    --card-raised: hsl(213 30% 98.5%);
 
-  --color-primary: hsl(214 52% 22%);
-  --color-primary-hover: hsl(214 52% 17%);
-  --color-primary-foreground: hsl(0 0% 100%);
-  --color-primary-subtle: hsl(214 44% 95%);
+    --popover: hsl(0 0% 100%);
+    --popover-foreground: hsl(215 30% 17%);
 
-  --color-secondary: hsl(213 28% 96%);
-  --color-secondary-foreground: hsl(215 30% 24%);
+    --primary: hsl(214 52% 22%);
+    --primary-hover: hsl(214 52% 17%);
+    --primary-foreground: hsl(0 0% 100%);
+    --primary-subtle: hsl(214 44% 94%);
 
-  --color-muted: hsl(213 28% 96%);
-  --color-muted-foreground: hsl(215 16% 46%);
+    --secondary: hsl(213 28% 96%);
+    --secondary-foreground: hsl(215 30% 24%);
 
-  --color-accent: hsl(213 30% 94%);
-  --color-accent-foreground: hsl(215 30% 20%);
+    --muted: hsl(213 28% 96%);
+    --muted-foreground: hsl(215 16% 46%);
 
-  --color-destructive: hsl(350 74% 42%);
-  --color-destructive-foreground: hsl(0 0% 100%);
+    --accent: hsl(213 30% 94%);
+    --accent-foreground: hsl(215 30% 20%);
 
-  --color-border: hsl(214 24% 90%);
-  --color-border-strong: hsl(214 20% 84%);
-  --color-input: hsl(214 24% 88%);
-  --color-ring: hsl(214 52% 32%);
+    --destructive: hsl(350 74% 42%);
+    --destructive-foreground: hsl(0 0% 100%);
 
-  /* Directional — strictly gains / losses, never decoration */
-  --color-gain: hsl(162 88% 24%);
-  --color-gain-subtle: hsl(152 60% 95%);
-  --color-loss: hsl(348 76% 40%);
-  --color-loss-subtle: hsl(350 70% 96%);
+    --border: hsl(214 24% 90%);
+    --border-strong: hsl(214 20% 84%);
+    --input: hsl(214 24% 88%);
+    --ring: hsl(214 52% 32%);
 
-  /* Status — reserved, never reused as a series colour */
-  --color-warning: hsl(32 90% 36%);
-  --color-warning-subtle: hsl(42 92% 94%);
-  --color-info: hsl(212 72% 38%);
-  --color-info-subtle: hsl(212 80% 96%);
+    /* Directional — strictly gains / losses, never decoration */
+    --gain: hsl(162 88% 24%);
+    --gain-subtle: hsl(152 60% 95%);
+    --loss: hsl(348 76% 40%);
+    --loss-subtle: hsl(350 70% 96%);
 
-  /* Categorical series (validated: adjacent + all-pairs, light mode) */
-  --color-series-1: #257de0;
-  --color-series-2: #f47230;
-  --color-series-3: #00b894;
+    /* Status — reserved, never reused as a series colour */
+    --warning: hsl(32 90% 34%);
+    --warning-subtle: hsl(42 92% 93%);
+    --info: hsl(212 72% 38%);
+    --info-subtle: hsl(212 80% 96%);
 
-  --color-grid: hsl(214 24% 92%);
+    /* Brand chrome — stays deep navy in both themes */
+    --chrome: hsl(214 52% 16%);
+    --chrome-foreground: hsl(0 0% 100%);
+
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
+    --grid: hsl(214 24% 92%);
+
+    --shadow-card: 0 1px 2px 0 hsl(215 30% 17% / 0.04);
+    --shadow-raised: 0 1px 3px 0 hsl(215 30% 17% / 0.07),
+      0 1px 2px -1px hsl(215 30% 17% / 0.05);
+    --shadow-overlay: 0 16px 48px -12px hsl(215 40% 14% / 0.22);
+  }
+
+  .dark {
+    color-scheme: dark;
+
+    --canvas: hsl(216 30% 8%);
+    --background: hsl(215 25% 14%);
+    --foreground: hsl(210 28% 93%);
+
+    --card: hsl(215 25% 14%);
+    --card-foreground: hsl(210 28% 93%);
+    --card-raised: hsl(215 24% 17%);
+
+    --popover: hsl(215 25% 16%);
+    --popover-foreground: hsl(210 28% 93%);
+
+    --primary: hsl(214 62% 50%);
+    --primary-hover: hsl(214 62% 56%);
+    --primary-foreground: hsl(0 0% 100%);
+    --primary-subtle: hsl(214 45% 21%);
+
+    --secondary: hsl(215 22% 19%);
+    --secondary-foreground: hsl(210 25% 88%);
+
+    --muted: hsl(215 22% 19%);
+    --muted-foreground: hsl(214 15% 65%);
+
+    --accent: hsl(215 22% 22%);
+    --accent-foreground: hsl(210 25% 90%);
+
+    --destructive: hsl(350 72% 58%);
+    --destructive-foreground: hsl(0 0% 100%);
+
+    --border: hsl(215 20% 23%);
+    --border-strong: hsl(215 18% 32%);
+    --input: hsl(215 20% 26%);
+    --ring: hsl(214 70% 60%);
+
+    --gain: hsl(158 64% 48%);
+    --gain-subtle: hsl(160 45% 16%);
+    --loss: hsl(350 80% 67%);
+    --loss-subtle: hsl(350 45% 19%);
+
+    --warning: hsl(38 92% 62%);
+    --warning-subtle: hsl(38 45% 18%);
+    --info: hsl(212 80% 66%);
+    --info-subtle: hsl(212 45% 19%);
+
+    --chrome: hsl(216 32% 11%);
+    --chrome-foreground: hsl(0 0% 100%);
+
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --grid: hsl(215 20% 22%);
+
+    --shadow-card: 0 1px 2px 0 hsl(216 50% 3% / 0.4);
+    --shadow-raised: 0 1px 3px 0 hsl(216 50% 3% / 0.5),
+      0 1px 2px -1px hsl(216 50% 3% / 0.4);
+    --shadow-overlay: 0 16px 48px -12px hsl(216 60% 2% / 0.65);
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-card-raised: var(--card-raised);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-subtle: var(--primary-subtle);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-gain: var(--gain);
+  --color-gain-subtle: var(--gain-subtle);
+  --color-loss: var(--loss);
+  --color-loss-subtle: var(--loss-subtle);
+
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+
+  --color-chrome: var(--chrome);
+  --color-chrome-foreground: var(--chrome-foreground);
+
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-grid: var(--grid);
 
   --radius-card: 0.625rem;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", sans-serif;
 
-  --shadow-card: 0 1px 2px 0 hsl(215 30% 17% / 0.04);
-  --shadow-raised: 0 1px 3px 0 hsl(215 30% 17% / 0.07),
-    0 1px 2px -1px hsl(215 30% 17% / 0.05);
-  --shadow-overlay: 0 16px 48px -12px hsl(215 40% 14% / 0.22);
+  --shadow-card: var(--shadow-card);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-overlay: var(--shadow-overlay);
 
-  /* Overlay / panel motion. Durations stay short so the UI feels instant;
-     prefers-reduced-motion collapses them below. */
   --animate-overlay-in: overlay-in 0.16s ease-out both;
   --animate-overlay-out: overlay-out 0.14s ease-in both;
   --animate-dialog-in: dialog-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-dialog-out: dialog-out 0.14s ease-in both;
-  --animate-sheet-in: sheet-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-sheet-in: sheet-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-sheet-out: sheet-out 0.16s ease-in both;
+  --animate-sheet-left-in: sheet-left-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-sheet-left-out: sheet-left-out 0.16s ease-in both;
   --animate-popover-in: popover-in 0.13s ease-out both;
   --animate-popover-out: popover-out 0.1s ease-in both;
-  --animate-ticker: ticker 48s linear infinite;
+  --animate-rise: rise 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-tick-up: tick-up 0.9s ease-out;
+  --animate-tick-down: tick-down 0.9s ease-out;
 }
 
 @keyframes overlay-in {
@@ -91,12 +225,12 @@
   to { opacity: 0; }
 }
 @keyframes dialog-in {
-  from { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
-  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  from { opacity: 0; transform: scale(0.97) translateY(4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 @keyframes dialog-out {
-  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  to { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.97); }
 }
 @keyframes sheet-in {
   from { transform: translateX(100%); }
@@ -106,6 +240,14 @@
   from { transform: translateX(0); }
   to { transform: translateX(100%); }
 }
+@keyframes sheet-left-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+@keyframes sheet-left-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
 @keyframes popover-in {
   from { opacity: 0; transform: translateY(-2px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -114,14 +256,23 @@
   from { opacity: 1; }
   to { opacity: 0; }
 }
-@keyframes ticker {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* Price ticks flash their direction, then settle back to the resting ink. */
+@keyframes tick-up {
+  0% { background-color: hsl(158 64% 48% / 0.28); }
+  100% { background-color: transparent; }
+}
+@keyframes tick-down {
+  0% { background-color: hsl(350 80% 62% / 0.28); }
+  100% { background-color: transparent; }
 }
 
 @layer base {
   * {
-    border-color: var(--color-border);
+    border-color: var(--border);
   }
 
   html {
@@ -129,8 +280,8 @@
   }
 
   body {
-    background-color: var(--color-canvas);
-    color: var(--color-foreground);
+    background-color: var(--canvas);
+    color: var(--foreground);
     font-family: var(--font-sans);
     font-feature-settings: "cv05" 1, "cv11" 1;
     -webkit-font-smoothing: antialiased;
@@ -144,15 +295,14 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-ring);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 
   ::selection {
-    background-color: var(--color-primary-subtle);
+    background-color: var(--primary-subtle);
   }
 
-  /* Recharts: keep the surface ring crisp and the focus halo off the svg */
   .recharts-wrapper:focus,
   .recharts-surface:focus {
     outline: none;
@@ -162,7 +312,7 @@
 @layer utilities {
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-border-strong) transparent;
+    scrollbar-color: var(--border-strong) transparent;
   }
 
   .scrollbar-thin::-webkit-scrollbar {
@@ -171,8 +321,28 @@
   }
 
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: var(--color-border-strong);
+    background-color: var(--border-strong);
     border-radius: 9999px;
+  }
+
+  /* Staggered entrance for KPI rows and card grids. */
+  .stagger > * {
+    animation: rise 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .stagger > *:nth-child(1) { animation-delay: 0ms; }
+  .stagger > *:nth-child(2) { animation-delay: 40ms; }
+  .stagger > *:nth-child(3) { animation-delay: 80ms; }
+  .stagger > *:nth-child(4) { animation-delay: 120ms; }
+  .stagger > *:nth-child(5) { animation-delay: 160ms; }
+  .stagger > *:nth-child(6) { animation-delay: 200ms; }
+
+  /* Lift used by cards and table rows on hover. */
+  .hover-lift {
+    transition: box-shadow 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+  }
+  .hover-lift:hover {
+    box-shadow: var(--shadow-raised);
+    border-color: var(--border-strong);
   }
 }
 

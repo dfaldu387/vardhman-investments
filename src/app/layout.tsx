@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { Toaster } from "sonner";
 import "./globals.css";
+import { ThemeProvider } from "@/components/theme-provider";
+import { Toaster } from "@/components/toaster";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -20,7 +21,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1a3a5c",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#1a3a5c" },
+    { media: "(prefers-color-scheme: dark)", color: "#121a26" },
+  ],
   width: "device-width",
   initialScale: 1,
 };
@@ -31,18 +35,15 @@ export default function RootLayout({
   return (
     <html lang="en-IN" className={inter.variable} suppressHydrationWarning>
       <body className="antialiased">
-        {children}
-        <Toaster
-          position="bottom-right"
-          closeButton
-          toastOptions={{
-            classNames: {
-              toast:
-                "!rounded-[var(--radius-card)] !border !border-border !bg-card !text-foreground !shadow-overlay",
-              description: "!text-muted-foreground",
-            },
-          }}
-        />
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+        >
+          {children}
+          <Toaster />
+        </ThemeProvider>
       </body>
     </html>
   );

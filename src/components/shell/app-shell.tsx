@@ -3,25 +3,25 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronLeft, LogOut, Menu, PanelLeft, ShieldCheck, User } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { initials } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { BrandLockup, BrandMark } from "@/components/shell/brand";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { ThemeToggle } from "@/components/shell/theme-toggle";
+import { UserMenu } from "@/components/shell/user-menu";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { navForRole, type NavItem } from "@/components/shell/nav-config";
+import {
+  activeNavItem,
+  navForRole,
+  type NavItem,
+  type NavSection,
+} from "@/components/shell/nav-config";
 import type { AppRole } from "@/types/database";
 
 interface AppShellProps {
@@ -33,13 +33,13 @@ interface AppShellProps {
 const STORAGE_KEY = "vi.sidebar.collapsed";
 
 function useCollapsed() {
-  const [collapsed, setCollapsed] = React.useState<boolean | null>(null);
+  const [collapsed, setCollapsed] = React.useState(false);
 
   React.useEffect(() => {
     try {
       setCollapsed(window.localStorage.getItem(STORAGE_KEY) === "1");
     } catch {
-      setCollapsed(false);
+      /* private browsing — the preference simply does not persist */
     }
   }, []);
 
@@ -49,112 +49,115 @@ function useCollapsed() {
       try {
         window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
       } catch {
-        // Private browsing — the preference simply does not persist.
+        /* ignore */
       }
       return next;
     });
   }, []);
 
-  return { collapsed: collapsed ?? false, toggle };
+  return { collapsed, toggle };
 }
 
-function isActive(pathname: string, href: string) {
-  if (href === "/admin" || href === "/portal") return pathname === href;
-  return pathname === href || pathname.startsWith(`${href}/`);
+/** Only the deepest matching item lights up, so /admin never stays lit on /admin/bonds. */
+function useActiveHref(role: AppRole) {
+  const pathname = usePathname();
+  return React.useMemo(() => activeNavItem(role, pathname)?.href, [role, pathname]);
 }
 
-function NavLinks({
-  nav,
+function NavLink({
+  item,
+  active,
   collapsed,
   onNavigate,
 }: {
-  nav: NavItem[];
+  item: NavItem;
+  active: boolean;
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
-  const pathname = usePathname();
+  const link = (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "group relative flex items-center gap-2.5 rounded-md py-2 text-[0.8125rem] font-medium",
+        "transition-[background-color,color,padding] duration-150",
+        collapsed ? "justify-center px-0" : "px-2.5",
+        active
+          ? "bg-primary-subtle text-primary"
+          : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+      )}
+    >
+      {/* Active rail — a second, non-colour cue for the current page. */}
+      <span
+        aria-hidden
+        className={cn(
+          "absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary transition-opacity duration-150",
+          active ? "opacity-100" : "opacity-0",
+        )}
+      />
+      <item.icon
+        className={cn(
+          "size-4 shrink-0 transition-transform duration-150",
+          !active && "group-hover:scale-110",
+        )}
+        aria-hidden
+      />
+      {collapsed ? <span className="sr-only">{item.label}</span> : <span>{item.label}</span>}
+    </Link>
+  );
+
+  if (!collapsed) return link;
 
   return (
-    <nav className="flex flex-col gap-0.5" aria-label="Main">
-      {nav.map((item) => {
-        const active = isActive(pathname, item.href);
-        const link = (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[0.8125rem] font-medium transition-colors",
-              collapsed && "justify-center px-0",
-              active
-                ? "bg-primary-subtle text-primary"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-            )}
-          >
-            <item.icon className="size-4 shrink-0" aria-hidden />
-            {collapsed ? <span className="sr-only">{item.label}</span> : <span>{item.label}</span>}
-          </Link>
-        );
-
-        if (!collapsed) return link;
-
-        return (
-          <Tooltip key={item.href} delayDuration={200}>
-            <TooltipTrigger asChild>{link}</TooltipTrigger>
-            <TooltipContent side="right">{item.label}</TooltipContent>
-          </Tooltip>
-        );
-      })}
-    </nav>
+    <Tooltip delayDuration={150}>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent side="right" className="max-w-[16rem]">
+        <span className="font-medium">{item.label}</span>
+        <span className="mt-0.5 block text-background/70">{item.description}</span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
-function SidebarFooter({
-  profile,
+function SidebarNav({
+  sections,
+  activeHref,
   collapsed,
+  onNavigate,
 }: {
-  profile: AppShellProps["profile"];
+  sections: NavSection[];
+  activeHref?: string;
   collapsed: boolean;
+  onNavigate?: () => void;
 }) {
   return (
-    <div className="border-t border-border p-3">
-      <div
-        className={cn(
-          "flex items-center gap-2.5 rounded-md px-1.5 py-1.5",
-          collapsed && "justify-center px-0",
-        )}
-      >
-        <span
-          aria-hidden
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-[0.6875rem] font-semibold text-primary"
-        >
-          {initials(profile.full_name)}
-        </span>
-        {collapsed ? null : (
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[0.8125rem] font-medium leading-tight">
-              {profile.full_name}
-            </span>
-            <span className="truncate text-[0.6875rem] leading-tight text-muted-foreground">
-              {profile.email}
-            </span>
-          </span>
-        )}
-      </div>
-
-      <form action="/auth/signout" method="post" className="mt-1">
-        <Button
-          type="submit"
-          variant="ghost"
-          size="sm"
-          className={cn("w-full justify-start", collapsed && "justify-center px-0")}
-        >
-          <LogOut className="size-4" aria-hidden />
-          {collapsed ? <span className="sr-only">Sign out</span> : "Sign out"}
-        </Button>
-      </form>
-    </div>
+    <nav className="flex flex-col gap-5" aria-label="Main">
+      {sections.map((section) => (
+        <div key={section.heading} className="flex flex-col gap-1">
+          {collapsed ? (
+            <span
+              aria-hidden
+              className="mx-auto mb-1 h-px w-5 bg-border first:hidden"
+            />
+          ) : (
+            <p className="px-2.5 pb-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground/75">
+              {section.heading}
+            </p>
+          )}
+          {section.items.map((item) => (
+            <NavLink
+              key={item.href}
+              item={item}
+              active={activeHref === item.href}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </div>
+      ))}
+    </nav>
   );
 }
 
@@ -162,111 +165,123 @@ export function AppShell({ profile, ticker, children }: AppShellProps) {
   const { collapsed, toggle } = useCollapsed();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const pathname = usePathname();
-  const nav = navForRole(profile.role);
-  const current = nav.find((item) => isActive(pathname, item.href)) ?? nav[0];
+  const sections = navForRole(profile.role);
+  const activeHref = useActiveHref(profile.role);
+  const current = activeNavItem(profile.role, pathname);
+
+  const accountPage =
+    pathname === "/profile"
+      ? { label: "Profile", description: "Your contact details and account information" }
+      : pathname === "/settings"
+        ? { label: "Settings", description: "Appearance and portal preferences" }
+        : null;
+
+  const heading = accountPage ?? current;
 
   return (
-    <TooltipProvider>
-      <div className="flex min-h-svh flex-col">
+    <TooltipProvider delayDuration={200}>
+      {/* h-svh + overflow-hidden: only the main column scrolls, so the sidebar
+          never slides over the content on a long page. */}
+      <div className="flex h-svh flex-col overflow-hidden">
         {ticker}
 
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex min-h-0 flex-1">
           {/* Desktop sidebar */}
           <aside
             className={cn(
-              "hidden shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200 lg:flex",
+              "hidden shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200 ease-out lg:flex",
               collapsed ? "w-[68px]" : "w-60",
             )}
           >
             <div
               className={cn(
-                "flex h-14 items-center border-b border-border px-3",
-                collapsed ? "justify-center" : "justify-between gap-2",
+                "flex h-14 shrink-0 items-center gap-2 border-b border-border",
+                collapsed ? "justify-center px-2" : "justify-between pl-3 pr-2",
               )}
             >
-              {collapsed ? <BrandMark /> : <BrandLockup />}
+              {collapsed ? null : <BrandLockup />}
+              <Tooltip delayDuration={150}>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={toggle}
+                    aria-expanded={!collapsed}
+                    aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                    className="shrink-0 transition-transform active:scale-95"
+                  >
+                    {collapsed ? (
+                      <PanelLeftOpen className="size-4" aria-hidden />
+                    ) : (
+                      <PanelLeftClose className="size-4" aria-hidden />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  {collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                </TooltipContent>
+              </Tooltip>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3">
-              <NavLinks nav={nav} collapsed={collapsed} />
+            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
+              <SidebarNav
+                sections={sections}
+                activeHref={activeHref}
+                collapsed={collapsed}
+              />
             </div>
-
-            <div className="px-3 pb-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={toggle}
-                aria-expanded={!collapsed}
-                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                className={cn("w-full justify-start", collapsed && "justify-center px-0")}
-              >
-                {collapsed ? (
-                  <PanelLeft className="size-4" aria-hidden />
-                ) : (
-                  <ChevronLeft className="size-4" aria-hidden />
-                )}
-                {collapsed ? null : "Collapse"}
-              </Button>
-            </div>
-
-            <SidebarFooter profile={profile} collapsed={collapsed} />
           </aside>
 
           {/* Main column */}
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card/95 px-4 backdrop-blur sm:px-6">
+            <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-4 sm:px-6">
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-                <SheetTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="lg:hidden"
-                    aria-label="Open navigation"
-                  >
-                    <Menu className="size-4" aria-hidden />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent className="left-0 right-auto w-72 border-l-0 border-r border-border bg-card data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in sm:max-w-none lg:max-w-none">
+                <SheetContent side="left" className="w-72 bg-card sm:max-w-none">
                   <SheetTitle className="sr-only">Navigation</SheetTitle>
-                  <div className="flex h-14 items-center border-b border-border px-4">
+                  <div className="flex h-14 shrink-0 items-center border-b border-border px-4">
                     <BrandLockup />
                   </div>
-                  <div className="flex-1 overflow-y-auto p-3">
-                    <NavLinks
-                      nav={nav}
+                  <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
+                    <SidebarNav
+                      sections={sections}
+                      activeHref={activeHref}
                       collapsed={false}
                       onNavigate={() => setMobileOpen(false)}
                     />
                   </div>
-                  <SidebarFooter profile={profile} collapsed={false} />
                 </SheetContent>
               </Sheet>
 
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <span className="lg:hidden">
-                  <BrandMark />
-                </span>
-                <div className="min-w-0">
-                  <h1 className="truncate text-sm font-semibold tracking-tight">
-                    {current?.label}
-                  </h1>
-                  <p className="hidden truncate text-[0.6875rem] text-muted-foreground sm:block">
-                    {current?.description}
-                  </p>
-                </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="lg:hidden"
+                aria-label="Open navigation"
+                onClick={() => setMobileOpen(true)}
+              >
+                <Menu className="size-4" aria-hidden />
+              </Button>
+
+              <span className="lg:hidden">
+                <BrandMark />
+              </span>
+
+              <div className="min-w-0 flex-1">
+                <h1 className="truncate text-sm font-semibold tracking-tight">
+                  {heading?.label ?? "Vardhman Investment"}
+                </h1>
+                <p className="hidden truncate text-[0.6875rem] text-muted-foreground sm:block">
+                  {heading?.description}
+                </p>
               </div>
 
-              <Badge variant={profile.role === "admin" ? "navy" : "outline"}>
-                {profile.role === "admin" ? (
-                  <ShieldCheck className="size-3" aria-hidden />
-                ) : (
-                  <User className="size-3" aria-hidden />
-                )}
-                {profile.role === "admin" ? "Owner" : "Investor"}
-              </Badge>
+              <div className="flex shrink-0 items-center gap-1">
+                <ThemeToggle />
+                <UserMenu profile={profile} />
+              </div>
             </header>
 
-            <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
+            <main className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
               {children}
             </main>
           </div>

@@ -7,6 +7,12 @@
 
 export type AppRole = "admin" | "client";
 export type MfSource = "CAMS" | "KFintech";
+export type ReportCategory =
+  | "returns"
+  | "statement"
+  | "capital_gains"
+  | "tax_proof"
+  | "other";
 
 export type Profile = {
   id: string;
@@ -59,7 +65,35 @@ export type ClientReport = {
   financial_year: string;
   title: string;
   file_url: string;
+  category: ReportCategory;
+  file_size: number | null;
+  mime_type: string | null;
+  uploaded_by: string | null;
+  note: string | null;
   created_at: string;
+};
+
+export type AppSettings = {
+  singleton: boolean;
+  default_view_mutual_funds: boolean;
+  default_view_bonds: boolean;
+  default_can_download_reports: boolean;
+  ios_app_url: string | null;
+  android_app_url: string | null;
+  support_email: string;
+  updated_at: string;
+  updated_by: string | null;
+};
+
+/** Return row of public.admin_report_summary() */
+export type AdminReportSummary = {
+  client_id: string;
+  full_name: string;
+  email: string;
+  total_documents: number;
+  returns_filed: number;
+  latest_year: string | null;
+  can_download: boolean;
 };
 
 /** Return row of public.admin_portfolio_totals() */
@@ -142,9 +176,24 @@ export interface Database {
       };
       client_reports: {
         Row: Row<ClientReport>;
-        Insert: Insert<ClientReport, "id" | "created_at">;
+        Insert: Insert<
+          ClientReport,
+          | "id"
+          | "created_at"
+          | "category"
+          | "file_size"
+          | "mime_type"
+          | "uploaded_by"
+          | "note"
+        >;
         Update: Partial<ClientReport>;
         Relationships: ClientRelationship<"client_reports", "client_id">;
+      };
+      app_settings: {
+        Row: Row<AppSettings>;
+        Insert: Partial<AppSettings>;
+        Update: Partial<AppSettings>;
+        Relationships: [];
       };
     };
     Views: Record<never, never>;
@@ -157,6 +206,10 @@ export interface Database {
         Args: Record<string, never>;
         Returns: AdminClientRow[];
       };
+      admin_report_summary: {
+        Args: Record<string, never>;
+        Returns: AdminReportSummary[];
+      };
       is_admin: {
         Args: Record<string, never>;
         Returns: boolean;
@@ -165,6 +218,7 @@ export interface Database {
     Enums: {
       app_role: AppRole;
       mf_source: MfSource;
+      report_category: ReportCategory;
     };
     CompositeTypes: Record<never, never>;
   };

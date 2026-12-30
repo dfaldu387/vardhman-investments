@@ -128,6 +128,111 @@ async function main() {
     `got ${(overview.data as unknown[] | null)?.length}`,
   );
 
+  const reportSummary = await admin.rpc("admin_report_summary");
+  check(
+    "admin document summary returns a row per client",
+    (reportSummary.data as unknown[] | null)?.length === 6,
+    `got ${(reportSummary.data as unknown[] | null)?.length}`,
+  );
+
+  // --------------------------------------------------------- app_settings ---
+  console.log("\nFirm settings");
+  const adminSettings = await admin.from("app_settings").select("*");
+  check("owner reads the settings row", adminSettings.data?.length === 1, `got ${adminSettings.data?.length}`);
+  const clientSettings = await arjun.from("app_settings").select("*");
+  check(
+    "client reads the settings row (store links, support e-mail)",
+    clientSettings.data?.length === 1,
+    `got ${clientSettings.data?.length}`,
+  );
+  const clientSettingsWrite = await arjun
+    .from("app_settings")
+    .update({ default_can_download_reports: false })
+    .eq("singleton", true)
+    .select("singleton");
+  check(
+    "client cannot change firm settings",
+    (clientSettingsWrite.data?.length ?? 0) === 0,
+    clientSettingsWrite.error?.code ?? "0 rows",
+  );
+  const secondRow = await admin.from("app_settings").insert({ singleton: true });
+  check("a second settings row is impossible", Boolean(secondRow.error), secondRow.error?.code);
+
+  // --------------------------------------------------- document publishing ---
+  console.log("\nDocument publishing");
+  const clientUpload = await arjun
+    .from("client_reports")
+    .insert({
+      client_id: arjunId,
+      financial_year: "FY 2024-25",
+      title: "Self-published document",
+      file_url: "reports/forged.pdf",
+    })
+    .select("id");
+  check(
+    "client cannot publish a document to their own portal",
+    (clientUpload.data?.length ?? 0) === 0,
+    clientUpload.error?.code ?? "0 rows",
+  );
+
+  const crossUpload = await arjun
+    .from("client_reports")
+    .insert({
+      client_id: (await admin.from("profiles").select("id").eq("email", "priya.iyer@example.in").single())
+        .data!.id,
+      financial_year: "FY 2024-25",
+      title: "Document for someone else",
+      file_url: "reports/forged2.pdf",
+    })
+    .select("id");
+  check(
+    "client cannot publish a document to another client",
+    (crossUpload.data?.length ?? 0) === 0,
+    crossUpload.error?.code ?? "0 rows",
+  );
+
+  const published = await admin
+    .from("client_reports")
+    .insert({
+      client_id: arjunId,
+      financial_year: "FY 2024-25",
+      title: "RLS check — temporary",
+      category: "returns",
+      file_url: "reports/rls-check.pdf",
+      mime_type: "application/pdf",
+      file_size: 1234,
+      uploaded_by: (await admin.auth.getUser()).data.user!.id,
+    })
+    .select("id, category, uploaded_by")
+    .single();
+  check("owner can publish a document", !published.error && Boolean(published.data?.id), published.error?.message);
+  check("the category is stored", published.data?.category === "returns");
+  check("the publishing owner is recorded", Boolean(published.data?.uploaded_by));
+
+  const clientSeesIt = await arjun
+    .from("client_reports")
+    .select("id")
+    .eq("id", published.data?.id ?? "");
+  check("the client sees it immediately", clientSeesIt.data?.length === 1);
+
+  const clientDelete = await arjun
+    .from("client_reports")
+    .delete()
+    .eq("id", published.data?.id ?? "")
+    .select("id");
+  check(
+    "client cannot delete a published document",
+    (clientDelete.data?.length ?? 0) === 0,
+    clientDelete.error?.code ?? "0 rows",
+  );
+
+  const ownerDelete = await admin
+    .from("client_reports")
+    .delete()
+    .eq("id", published.data?.id ?? "")
+    .select("id");
+  check("owner can withdraw a document", ownerDelete.data?.length === 1);
+
   console.log(failures === 0 ? "\nAll RLS checks passed.\n" : `\n${failures} check(s) FAILED.\n`);
   process.exit(failures === 0 ? 0 : 1);
 }

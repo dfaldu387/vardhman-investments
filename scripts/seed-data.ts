@@ -29,10 +29,18 @@ export interface SeedBondHolding {
   current_value: number;
 }
 
+export type SeedReportCategory =
+  | "returns"
+  | "statement"
+  | "capital_gains"
+  | "tax_proof"
+  | "other";
+
 export interface SeedReport {
   financial_year: string;
   title: string;
   file_url: string;
+  category: SeedReportCategory;
 }
 
 export interface SeedClient {
@@ -57,10 +65,26 @@ export const SEED_ADMIN = {
   pan_masked: "AFKPV****C",
 };
 
-const report = (fy: string, title: string, slug: string): SeedReport => ({
+/** Category is inferred from the document title unless stated explicitly. */
+function categoryOf(title: string): SeedReportCategory {
+  const name = title.toLowerCase();
+  if (name.includes("income tax return") || name.includes("itr")) return "returns";
+  if (name.includes("capital gain")) return "capital_gains";
+  if (name.includes("tax proof") || name.includes("elss")) return "tax_proof";
+  if (name.includes("statement") || name.includes("review")) return "statement";
+  return "other";
+}
+
+const report = (
+  fy: string,
+  title: string,
+  slug: string,
+  category?: SeedReportCategory,
+): SeedReport => ({
   financial_year: fy,
   title,
   file_url: `reports/${slug}.pdf`,
+  category: category ?? categoryOf(title),
 });
 
 export const SEED_CLIENTS: SeedClient[] = [
@@ -148,6 +172,7 @@ export const SEED_CLIENTS: SeedClient[] = [
     reports: [
       report("FY 2025-26", "Portfolio Performance Review — H1", "arjun-mehta-fy2526-h1"),
       report("FY 2024-25", "Annual Portfolio Statement", "arjun-mehta-fy2425-annual"),
+      report("FY 2024-25", "Income Tax Return — ITR-2 Acknowledgement", "arjun-mehta-fy2425-itr"),
       report("FY 2024-25", "Capital Gains Statement", "arjun-mehta-fy2425-capgains"),
       report("FY 2023-24", "Annual Portfolio Statement", "arjun-mehta-fy2324-annual"),
     ],
@@ -230,6 +255,7 @@ export const SEED_CLIENTS: SeedClient[] = [
     reports: [
       report("FY 2025-26", "Portfolio Performance Review — H1", "priya-iyer-fy2526-h1"),
       report("FY 2024-25", "Annual Portfolio Statement", "priya-iyer-fy2425-annual"),
+      report("FY 2024-25", "Income Tax Return — ITR-2 Acknowledgement", "priya-iyer-fy2425-itr"),
       report("FY 2024-25", "ELSS Tax Proof Summary", "priya-iyer-fy2425-elss"),
     ],
   },
@@ -307,6 +333,7 @@ export const SEED_CLIENTS: SeedClient[] = [
     reports: [
       report("FY 2025-26", "Fixed Income Review — H1", "rohit-deshpande-fy2526-h1"),
       report("FY 2024-25", "Annual Portfolio Statement", "rohit-deshpande-fy2425-annual"),
+      report("FY 2024-25", "Income Tax Return — ITR-2 Acknowledgement", "rohit-deshpande-fy2425-itr"),
     ],
   },
 
@@ -378,6 +405,7 @@ export const SEED_CLIENTS: SeedClient[] = [
     reports: [
       report("FY 2025-26", "Portfolio Performance Review — H1", "ananya-krishnan-fy2526-h1"),
       report("FY 2024-25", "Annual Portfolio Statement", "ananya-krishnan-fy2425-annual"),
+      report("FY 2024-25", "Income Tax Return — ITR-2 Acknowledgement", "ananya-krishnan-fy2425-itr"),
       report("FY 2023-24", "Annual Portfolio Statement", "ananya-krishnan-fy2324-annual"),
     ],
   },
@@ -450,6 +478,7 @@ export const SEED_CLIENTS: SeedClient[] = [
     reports: [
       report("FY 2025-26", "Portfolio Performance Review — H1", "vikram-rathore-fy2526-h1"),
       report("FY 2024-25", "Annual Portfolio Statement", "vikram-rathore-fy2425-annual"),
+      report("FY 2024-25", "Income Tax Return — ITR-2 Acknowledgement", "vikram-rathore-fy2425-itr"),
       report("FY 2024-25", "Capital Gains Statement", "vikram-rathore-fy2425-capgains"),
     ],
   },
@@ -497,6 +526,7 @@ export const SEED_CLIENTS: SeedClient[] = [
     reports: [
       report("FY 2025-26", "Portfolio Performance Review — H1", "meera-subramanian-fy2526-h1"),
       report("FY 2024-25", "Annual Portfolio Statement", "meera-subramanian-fy2425-annual"),
+      report("FY 2024-25", "Income Tax Return — ITR-2 Acknowledgement", "meera-subramanian-fy2425-itr"),
     ],
   },
 ];

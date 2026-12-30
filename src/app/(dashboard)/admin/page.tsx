@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Landmark, Layers, Users, Wallet } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { computeReturns } from "@/lib/format";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { KpiCard } from "@/components/data/kpi-card";
 import { AllocationDonut } from "@/components/charts/allocation-donut";
-import { ClientsTable } from "@/components/admin/clients-table";
-import type { AdminClientRow, AdminPortfolioTotals } from "@/types/database";
+import { CustomersView } from "@/components/admin/customers-view";
+import { loadCustomerRows } from "@/lib/admin-customers";
+import type { AdminPortfolioTotals } from "@/types/database";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -16,21 +19,59 @@ export const metadata: Metadata = { title: "Overview" };
 async function loadOverview() {
   const supabase = await createClient();
 
-  const [totalsRes, clientsRes] = await Promise.all([
+  const [totalsRes, clients] = await Promise.all([
     supabase.rpc("admin_portfolio_totals"),
-    supabase.rpc("admin_client_overview"),
+    loadCustomerRows(),
   ]);
 
   if (totalsRes.error) throw new Error(totalsRes.error.message);
-  if (clientsRes.error) throw new Error(clientsRes.error.message);
 
   const totals = (totalsRes.data as AdminPortfolioTotals[] | null)?.[0] ?? null;
-  const clients = (clientsRes.data as AdminClientRow[] | null) ?? [];
   return { totals, clients };
+}
+
+/**
+ * The Suspense boundary is in the page, not a `loading.tsx`.
+ *
+ * A route-level `loading.tsx` at /admin would wrap every nested segment too,
+ * including /admin/customers/[id] — and once that boundary flushes the shell, a
+ * `notFound()` deeper in the tree can no longer set a 404 status. Scoping the
+ * boundary to this page's own body keeps both the skeleton and the status code.
+ */
+function OverviewSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-28 rounded-[var(--radius-card)]" />
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[1fr_1.35fr]">
+        <Skeleton className="h-80 rounded-[var(--radius-card)]" />
+        <Skeleton className="h-80 rounded-[var(--radius-card)]" />
+      </div>
+      <Skeleton className="h-96 rounded-[var(--radius-card)]" />
+    </div>
+  );
 }
 
 export default async function AdminOverviewPage() {
   await requireAdmin();
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Firm overview"
+        description="Assets under management across every client account, and the access each client has to their portal."
+      />
+      <Suspense fallback={<OverviewSkeleton />}>
+        <OverviewBody />
+      </Suspense>
+    </div>
+  );
+}
+
+async function OverviewBody() {
   const { totals, clients } = await loadOverview();
 
   const aum = Number(totals?.total_aum ?? 0);
@@ -51,11 +92,6 @@ export default async function AdminOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Firm overview"
-        description="Assets under management across every client account, and the access each client has to their portal."
-      />
-
       <section
         aria-label="Key figures"
         className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
@@ -196,7 +232,7 @@ export default async function AdminOverviewPage() {
           </p>
         </CardHeader>
         <CardContent className="p-0">
-          <ClientsTable rows={clients} />
+          <CustomersView rows={clients} variant="compact" />
         </CardContent>
       </Card>
     </div>

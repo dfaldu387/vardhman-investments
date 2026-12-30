@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, EyeOff, ShieldAlert } from "lucide-react";
 import { requireClient } from "@/lib/auth";
 import { loadClientPortfolio } from "@/lib/client-portfolio";
+import { getAppSettings } from "@/lib/settings";
 import { allocationSlices } from "@/lib/portfolio";
 import { financialYearOf } from "@/lib/format";
 import { PageHeader } from "@/components/shell/page-header";
@@ -12,18 +13,25 @@ import { AllocationDonut } from "@/components/charts/allocation-donut";
 import { PortfolioSummary } from "@/components/portal/portfolio-summary";
 import { HoldingsPanel } from "@/components/portal/holdings-panel";
 import { ReportsSection } from "@/components/portal/reports-section";
-import { AppDownloadCard } from "@/components/portal/app-download-card";
+import {
+  AppDownloadCard,
+  resolveAppLinks,
+} from "@/components/portal/app-download-card";
 
 export const metadata: Metadata = { title: "Portfolio" };
 
 export default async function PortalPage() {
   const { userId, profile } = await requireClient();
-  const { permissions, mf, bonds, reports, totals } = await loadClientPortfolio(userId);
+  const [{ permissions, mf, bonds, reports, totals }, settings] = await Promise.all([
+    loadClientPortfolio(userId),
+    getAppSettings(),
+  ]);
 
   const showMf = permissions.view_mutual_funds;
   const showBonds = permissions.view_bonds;
   const nothingVisible = !showMf && !showBonds;
   const firstName = profile.full_name.split(" ")[0];
+  const returnsOnFile = reports.filter((r) => r.category === "returns").length;
 
   return (
     <div className="space-y-6">
@@ -44,11 +52,11 @@ export default async function PortalPage() {
               </h3>
               <p className="mx-auto max-w-md text-[0.8125rem] leading-relaxed text-muted-foreground">
                 Your relationship manager has not yet enabled mutual fund or bond
-                visibility on this account. Your statements remain available below.
+                visibility on this account. Your documents remain available below.
               </p>
             </div>
             <Button asChild variant="secondary" size="sm">
-              <a href="mailto:support@vardhmaninvestment.in">Contact your manager</a>
+              <a href={`mailto:${settings.support_email}`}>Contact your manager</a>
             </Button>
           </CardContent>
         </Card>
@@ -78,7 +86,7 @@ export default async function PortalPage() {
               </CardContent>
             </Card>
 
-            <AppDownloadCard />
+            <AppDownloadCard links={resolveAppLinks(settings)} />
           </div>
 
           <HoldingsPanel mf={mf} bonds={bonds} showMf={showMf} showBonds={showBonds} />
@@ -100,14 +108,22 @@ export default async function PortalPage() {
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
           <div className="space-y-1">
-            <CardTitle>Reports &amp; statements</CardTitle>
+            <CardTitle>Latest documents</CardTitle>
             <p className="text-[0.8125rem] text-muted-foreground">
-              Portfolio and capital gains documents by financial year.
-            </p>
+              {reports.length === 0
+                ? "Statements and tax return files appear here as they are prepared."
+                : `${reports.length} document${reports.length === 1 ? "" : "s"} on file${
+                    returnsOnFile > 0
+                      ? `, including ${returnsOnFile} tax return file${
+                          returnsOnFile === 1 ? "" : "s"
+                        }`
+                      : ""
+                  }.`}
+          </p>
           </div>
           <Button asChild variant="ghost" size="sm" className="shrink-0">
             <Link href="/portal/reports">
-              All reports
+              All documents
               <ArrowRight className="size-3.5" aria-hidden />
             </Link>
           </Button>
@@ -116,6 +132,8 @@ export default async function PortalPage() {
           <ReportsSection
             reports={reports}
             canDownload={permissions.can_download_reports}
+            variant="compact"
+            limit={4}
           />
         </CardContent>
       </Card>

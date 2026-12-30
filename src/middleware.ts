@@ -14,10 +14,16 @@ export async function middleware(request: NextRequest) {
   const isAuthRoute = pathname === "/" || pathname.startsWith("/auth");
   const isAdminRoute = pathname.startsWith("/admin");
   const isClientRoute = pathname.startsWith("/portal");
+  // Shared by both roles: reachable signed in, whatever the role.
+  const isAccountRoute =
+    pathname === "/profile" ||
+    pathname === "/settings" ||
+    pathname.startsWith("/profile/") ||
+    pathname.startsWith("/settings/");
 
   // Signed out: everything but the login screen redirects to it.
   if (!user) {
-    if (isAdminRoute || isClientRoute) {
+    if (isAdminRoute || isClientRoute || isAccountRoute) {
       const login = request.nextUrl.clone();
       login.pathname = "/";
       login.search =

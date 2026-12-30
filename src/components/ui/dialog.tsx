@@ -17,7 +17,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-[hsl(215_40%_14%/0.38)] backdrop-blur-[1px]",
+      "fixed inset-0 z-50 bg-[hsl(215_40%_8%/0.5)] backdrop-blur-[2px]",
       "data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out",
       className,
     )}
@@ -26,30 +26,42 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+/**
+ * Centred with flexbox on a full-viewport wrapper rather than
+ * `left-1/2 … -translate-1/2`.
+ *
+ * A translate-based dialog drifts off-centre whenever an ancestor creates a
+ * containing block (any `transform`, `filter` or `contain`), which is easy to
+ * introduce accidentally — an animating slide-over, for one. Flex centring has
+ * no such failure mode, and leaves the transform free for the open/close
+ * animation.
+ */
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed left-1/2 top-1/2 z-50 flex max-h-[92svh] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col",
-        "rounded-[var(--radius-card)] border border-border bg-card shadow-overlay",
-        "data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      <DialogPrimitive.Close
-        className="absolute right-3.5 top-3.5 rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-        aria-label="Close"
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4">
+      <DialogPrimitive.Content
+        ref={ref}
+        className={cn(
+          "relative my-auto flex max-h-[calc(100svh-2rem)] w-full max-w-lg flex-col",
+          "rounded-[var(--radius-card)] border border-border bg-card shadow-overlay",
+          "data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out",
+          className,
+        )}
+        {...props}
       >
-        <X className="size-4" />
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
+        {children}
+        <DialogPrimitive.Close
+          className="absolute right-3.5 top-3.5 rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          aria-label="Close"
+        >
+          <X className="size-4" aria-hidden />
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Content>
+    </div>
   </DialogPortal>
 ));
 DialogContent.displayName = DialogPrimitive.Content.displayName;
@@ -57,7 +69,19 @@ DialogContent.displayName = DialogPrimitive.Content.displayName;
 function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex flex-col gap-1 border-b border-border px-5 py-4 pr-12", className)}
+      className={cn(
+        "shrink-0 border-b border-border px-5 py-4 pr-12",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function DialogBody({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn("scrollbar-thin min-h-0 flex-1 overflow-y-auto px-5 py-4", className)}
       {...props}
     />
   );
@@ -67,7 +91,7 @@ function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
   return (
     <div
       className={cn(
-        "flex flex-col-reverse gap-2 border-t border-border px-5 py-3.5 sm:flex-row sm:justify-end",
+        "flex shrink-0 flex-col-reverse gap-2 border-t border-border px-5 py-3.5 sm:flex-row sm:justify-end",
         className,
       )}
       {...props}
@@ -93,7 +117,7 @@ const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-[0.8125rem] text-muted-foreground", className)}
+    className={cn("mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground", className)}
     {...props}
   />
 ));
@@ -107,6 +131,7 @@ export {
   DialogTrigger,
   DialogContent,
   DialogHeader,
+  DialogBody,
   DialogFooter,
   DialogTitle,
   DialogDescription,

@@ -9,7 +9,8 @@ Next.js application over Supabase Postgres with Row-Level Security.
   by their permission flags.
 
 There is no public marketing surface. `/` is the sign-in screen and redirects
-by role on success.
+by role on success. Light and dark themes both ship, following the device by
+default.
 
 ---
 
@@ -25,6 +26,8 @@ by role on success.
 | Data | Supabase — Postgres, Auth, Storage, RLS |
 | Validation | Zod, on every Server Action |
 | Toasts | Sonner |
+| Theming | `next-themes` (class strategy, light / dark / system) |
+| QR codes | `qrcode`, rendered server-side as inline SVG |
 
 ---
 
@@ -76,7 +79,7 @@ Migrations run in order:
 | `0002_rls.sql` | `is_admin()` / `client_has_permission()` helpers and every RLS policy |
 | `0003_functions.sql` | `admin_portfolio_totals()` and `admin_client_overview()` aggregate RPCs |
 
-Against a hosted project you can also paste the three files into the SQL editor
+Against a hosted project you can also paste the migration files into the SQL editor
 in order.
 
 ### 4. Seed the demo book
@@ -86,8 +89,9 @@ npm run db:seed
 ```
 
 Creates the auth users, profiles, permissions, 23 mutual fund folios, 14 bond
-positions, 17 statements, and uploads a placeholder PDF for each statement so
-the download path is exercisable. Idempotent — safe to re-run.
+positions and 23 documents — including an ITR acknowledgement per client, so the
+return-file path has something in it — and uploads a placeholder PDF for each
+one so the download path is exercisable. Idempotent — safe to re-run.
 
 ```
 Owner    admin@vardhmaninvestment.in
@@ -118,6 +122,58 @@ All seeded accounts are listed on the sign-in screen in development only
 
 ---
 
+## Routes
+
+| Route | Role | What it is for |
+|---|---|---|
+| `/` | anyone | Sign-in. Signed-in visitors are bounced to their own home. |
+| `/admin` | owner | Firm overview: AUM, asset mix, registrar split, the client book. |
+| `/admin/customers` | owner | The whole book with search and filters; row opens the slide-over, the icon opens the full page. |
+| `/admin/customers/[id]` | owner | One client in full: holdings, allocation, portal access, documents. |
+| `/admin/bonds` | owner | Add and maintain fixed income positions for any client. |
+| `/admin/reports` | owner | Document library — publish, filter and withdraw client documents. |
+| `/portal` | client | Consolidated position, allocation, holdings and the latest documents. |
+| `/portal/holdings` | client | Every folio and position, with filters and sorting. |
+| `/portal/reports` | client | Documents by year and type, with gated downloads. |
+| `/portal/app` | client | Install the companion app (real QR codes when links are set). |
+| `/profile` | both | Contact details, KYC on record, and — for a client — what they can see. |
+| `/settings` | both | Appearance; for the owner, firm defaults and store links. |
+
+### Filters
+
+Every table surface uses the same toolbar primitives (`src/components/ui/filter-bar.tsx`):
+a search field, one `Select` per facet, a live result count, and a chip per
+active filter so a surprising result set always has a visible cause.
+
+| Surface | Facets |
+|---|---|
+| Customers | search (name / e-mail / phone / PAN), portal access, asset classes held, portfolio size band, six sort orders |
+| Documents (owner) | search (title / client / note), client, document type, financial year, whether the client can download |
+| Holdings (client) | funds: search, registrar, four sort orders · bonds: search, time-to-maturity band, four sort orders |
+| Reports (client) | search, financial year, document type |
+
+---
+
+## Documents and return files
+
+The owner publishes a document from `/admin/reports`, from a client's page, or
+from the upload icon on any customer row. `uploadReportAction` validates the
+form with Zod, checks the session role, confirms the target really is a client,
+writes the bytes to the private bucket with the service role, then records the
+metadata under the owner's own RLS — and deletes the object again if that
+insert fails, so a row never points at nothing.
+
+Documents carry a `category` (`returns`, `statement`, `capital_gains`,
+`tax_proof`, `other`), the byte count, the MIME type, an optional note for the
+client, and the owner who published them. `returns` is the ITR pack the user
+asked for: the owner uploads it per customer and only that customer sees it.
+
+Accepted: PDF, PNG, JPEG, XLSX, XLS, CSV, up to 15 MB. The object key is
+`clients/<client id>/<fy>/<timestamp>-<random>.<ext>` — derived server-side, so
+a crafted filename cannot traverse the bucket.
+
+---
+
 ## Scripts
 
 | Command | Purpose |
@@ -129,9 +185,10 @@ All seeded accounts are listed on the sign-in screen in development only
 | `npm run db:seed:sql` | Emit the dataset as SQL |
 | `npm run verify:rls` | Sign in as each seeded user and assert what RLS allows |
 | `npm run verify:pages [url]` | Request every route as each role and assert the rendered HTML |
+| `npm run verify:uploads` | Publish a document, read it as the client, download it signed, then withdraw it |
 
-Both verify scripts need a seeded database; `verify:pages` also needs a running
-server (defaults to `http://localhost:3100`).
+All three verify scripts need a seeded database; `verify:pages` also needs a
+running server (defaults to `http://localhost:3100`).
 
 ---
 
@@ -158,6 +215,7 @@ and better UX.
 | `mf_holdings` | own rows **only while `view_mutual_funds`** | full access |
 | `bond_holdings` | own rows **only while `view_bonds`** | full access |
 | `client_reports` | own rows (titles stay visible so a locked row can render) | full access |
+| `app_settings` | reads the row (store links, support address), cannot write it | full access |
 | `storage.objects` (`client-reports`) | no policy — no direct access at all | full access |
 
 Revoking `view_mutual_funds` removes those rows from *every* query, not just the
@@ -203,13 +261,15 @@ src/
     auth/                       LoginForm
   lib/
     supabase/{client,server,admin,middleware}.ts
-    auth.ts  format.ts  portfolio.ts  client-portfolio.ts  market.ts  validations.ts  env.ts  utils.ts
+    auth.ts  format.ts  portfolio.ts  client-portfolio.ts  market.ts  validations.ts
+    settings.ts  admin-customers.ts  admin-client-detail.ts  admin-documents.ts
+    env.ts  utils.ts
   types/database.ts
-server/actions/                 auth · permissions · bonds · clients · reports
+server/actions/                 auth · permissions · bonds · clients · reports · account
 supabase/
-  migrations/                   0001_schema · 0002_rls · 0003_functions
+  migrations/                   0001_schema · 0002_rls · 0003_functions · 0004_reports_and_settings
   seed.sql                      generated, portable
-scripts/                        seed-data · seed · make-pdf · verify-rls · verify-pages
+scripts/                        seed-data · seed · make-pdf · verify-rls · verify-pages · verify-uploads
 ```
 
 Row types in `src/types/database.ts` are declared as `type`, not `interface` —
@@ -225,8 +285,21 @@ interfaces get no implicit index signature and so fail Supabase's
 Institutional fintech: a light slate canvas, white cards, 1px borders, a deep
 navy accent, and emerald/rose reserved strictly for gains and losses. Inter
 throughout, with `tabular-nums` (the `.num` class) on every ₹ amount,
-percentage and XIRR so figures align down a column. Tokens live in
-`src/app/globals.css` under `@theme`.
+percentage and XIRR so figures align down a column.
+
+Tokens live in `src/app/globals.css`. Semantic values sit on `:root` and
+`.dark` so they can swap at runtime; `@theme inline` maps the Tailwind
+utilities onto those variables rather than copying their values at build time.
+Brand chrome (the ticker strip, the sign-in panel) uses its own `--chrome`
+token and stays deep navy in both themes.
+
+### Light and dark
+
+`next-themes` with the class strategy; the inline bootstrap script applies the
+stored choice before first paint, so there is no flash. The header toggle
+cycles light → dark → system, and Settings offers the three explicitly. Dark
+mode is a selected set of steps against the dark surface, not an inverted
+light palette — see the chart colours below.
 
 Amounts use the Indian lakh–crore convention (`₹5.28 Cr`, `₹52.84 L`) with the
 exact rupee figure kept in a `title` attribute. All formatting goes through
@@ -235,34 +308,73 @@ screens.
 
 ### Chart colour
 
-Series colours are the three validated categorical slots — blue `#257de0`,
-orange `#f47230`, aqua `#00b894` — bound to the slice *key*, never to its rank,
-so hiding a category never repaints the ones that remain. The set clears the
-all-pairs colour-vision-deficiency and normal-vision separation floors on a
-white surface. Orange and aqua sit below 3:1 contrast against white, so every
-slice is additionally named and valued in the figures list beside the donut;
-identity never rests on colour alone.
+Series colours are bound to the slice *key*, never to its rank, so hiding a
+category never repaints the ones that remain.
+
+| Mode | Slots | Surface | Result |
+|---|---|---|---|
+| Light | `#257de0` · `#f47230` · `#00b894` | white | all checks pass; orange and aqua below 3:1 contrast |
+| Dark | `#338ced` · `#e76624` · `#00a888` | `#1a212b` | all checks pass, contrast included |
+
+Both sets clear the all-pairs colour-vision-deficiency and normal-vision
+separation floors on their own surface. Because the light set's orange and aqua
+sit below 3:1 against white, every slice is additionally named and valued in
+the figures list beside the donut; identity never rests on colour alone.
 
 ### Market ticker
 
 `src/lib/market.ts` ships a deterministic **simulated** feed so the ticker is
 never empty, and the UI labels it `Simulated` for as long as that is true.
+Levels advance on a 5-second tick along a smooth deterministic walk — a pure
+function of the tick index, so the server render and the client's first poll
+agree — and each printed level flashes green or red when it changes. The strip
+also reports the real NSE/BSE session state from the clock in IST
+(pre-open 09:00, regular 09:15–15:30, closed, weekend). The client polls on the
+same 5-second beat and stops while the tab is hidden.
+
 Replace the body of `fetchIndexQuotes()` with a real provider — the commented
 shape is in the file — and the badge disappears on its own.
 
-### Companion app card
+### Companion app
 
-`NEXT_PUBLIC_APP_STORE_URL` and `NEXT_PUBLIC_PLAY_STORE_URL` turn the store
-buttons into real links; until they are set the buttons render as visibly
-inert. The QR block is drawn as a labelled placeholder panel rather than a
-scannable-looking square that resolves nowhere.
+Store links come from **Settings → Mobile app links**, falling back to
+`NEXT_PUBLIC_APP_STORE_URL` / `NEXT_PUBLIC_PLAY_STORE_URL`. When a link is set
+the QR code is real: generated server-side with `qrcode` and inlined as SVG, so
+no QR library reaches the browser. With no link set the buttons render visibly
+inert and the panel says the link has not been published — never a scannable
+square that resolves nowhere.
+
+---
+
+## Implementation notes
+
+### Suspense boundaries and 404 status
+
+`/admin` and `/admin/customers` put their Suspense boundary **inside the page**
+instead of using a route-level `loading.tsx`. A `loading.tsx` at either segment
+also wraps every nested route — including `/admin/customers/[id]` — and once
+that boundary flushes the shell, a `notFound()` deeper in the tree can no
+longer set the status code: the browser receives 200 with the not-found UI
+inside the dashboard chrome. Scoping the boundary to each page's own body keeps
+both the skeleton and a correct 404. `/admin/customers/[id]` also resolves the
+client in `generateMetadata`, which runs before the response is committed.
+
+### Scroll containment
+
+The shell is `h-svh` with `overflow-hidden`, and only `<main>` scrolls. The
+sidebar and header therefore cannot drift over the content on a long page, and
+the account menu lives in the header rather than a sidebar footer.
 
 ---
 
 ## Known gaps
 
 - No automated browser/visual regression pass. `verify:pages` asserts rendered
-  HTML, not layout.
+  HTML, not layout, and no screenshots were taken.
+- The upload and download **Server Actions** are verified through the same data
+  path they take (`verify:uploads`), not by invoking the actions over HTTP —
+  Next.js action endpoints are keyed by a build-time id that is impractical to
+  address from a script.
 - Mutual fund holdings are read-only in the UI; the owner can add and edit bonds
   but folios are expected to arrive from a CAMS/KFintech feed.
 - `xirr` is stored, not computed. `blended_xirr` is the value-weighted average

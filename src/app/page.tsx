@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BadgeIndianRupee, LineChart, Lock } from "lucide-react";
 import { LoginForm } from "@/components/auth/login-form";
+import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { BrandLockup } from "@/components/shell/brand";
 
 export const metadata: Metadata = {
@@ -23,7 +24,7 @@ export default async function LoginPage({
   return (
     <div className="grid min-h-svh lg:grid-cols-[1.05fr_1fr]">
       {/* Context panel — brand and scope, not marketing copy. */}
-      <aside className="relative hidden flex-col justify-between bg-primary px-10 py-12 text-primary-foreground lg:flex">
+      <aside className="relative hidden flex-col justify-between bg-chrome px-10 py-12 text-chrome-foreground lg:flex">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden
@@ -80,8 +81,11 @@ export default async function LoginPage({
       {/* Credentials */}
       <main className="flex items-center justify-center bg-canvas px-4 py-10 sm:px-8">
         <div className="w-full max-w-sm">
-          <div className="mb-8 lg:hidden">
-            <BrandLockup />
+          <div className="mb-8 flex items-center justify-between gap-3">
+            <span className="lg:invisible">
+              <BrandLockup />
+            </span>
+            <ThemeToggle />
           </div>
 
           <div className="mb-6 space-y-1">

@@ -46,15 +46,16 @@ cross join (values
   ('HDFC Bank Ltd — NCD 2028', 7.95::numeric, '2028-11-30'::date, 1000000::numeric, 1063000::numeric)
 ) as v(issuer, coupon_rate, maturity_date, invested_amount, current_value)
 where p.email = 'arjun.mehta@example.in';
-insert into public.client_reports (client_id, financial_year, title, file_url)
-select p.id, v.financial_year, v.title, v.file_url
+insert into public.client_reports (client_id, financial_year, title, file_url, category, mime_type)
+select p.id, v.financial_year, v.title, v.file_url, v.category::public.report_category, 'application/pdf'
 from public.profiles p
 cross join (values
-  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/arjun-mehta-fy2526-h1.pdf'),
-  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/arjun-mehta-fy2425-annual.pdf'),
-  ('FY 2024-25', 'Capital Gains Statement', 'reports/arjun-mehta-fy2425-capgains.pdf'),
-  ('FY 2023-24', 'Annual Portfolio Statement', 'reports/arjun-mehta-fy2324-annual.pdf')
-) as v(financial_year, title, file_url)
+  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/arjun-mehta-fy2526-h1.pdf', 'statement'),
+  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/arjun-mehta-fy2425-annual.pdf', 'statement'),
+  ('FY 2024-25', 'Income Tax Return — ITR-2 Acknowledgement', 'reports/arjun-mehta-fy2425-itr.pdf', 'returns'),
+  ('FY 2024-25', 'Capital Gains Statement', 'reports/arjun-mehta-fy2425-capgains.pdf', 'capital_gains'),
+  ('FY 2023-24', 'Annual Portfolio Statement', 'reports/arjun-mehta-fy2324-annual.pdf', 'statement')
+) as v(financial_year, title, file_url, category)
 where p.email = 'arjun.mehta@example.in';
 
 -- Priya Ramesh Iyer ---------------------------------------------------
@@ -86,14 +87,15 @@ cross join (values
   ('Indian Railway Finance Corporation — Series 2032', 7.19::numeric, '2032-03-09'::date, 500000::numeric, 528500::numeric)
 ) as v(issuer, coupon_rate, maturity_date, invested_amount, current_value)
 where p.email = 'priya.iyer@example.in';
-insert into public.client_reports (client_id, financial_year, title, file_url)
-select p.id, v.financial_year, v.title, v.file_url
+insert into public.client_reports (client_id, financial_year, title, file_url, category, mime_type)
+select p.id, v.financial_year, v.title, v.file_url, v.category::public.report_category, 'application/pdf'
 from public.profiles p
 cross join (values
-  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/priya-iyer-fy2526-h1.pdf'),
-  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/priya-iyer-fy2425-annual.pdf'),
-  ('FY 2024-25', 'ELSS Tax Proof Summary', 'reports/priya-iyer-fy2425-elss.pdf')
-) as v(financial_year, title, file_url)
+  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/priya-iyer-fy2526-h1.pdf', 'statement'),
+  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/priya-iyer-fy2425-annual.pdf', 'statement'),
+  ('FY 2024-25', 'Income Tax Return — ITR-2 Acknowledgement', 'reports/priya-iyer-fy2425-itr.pdf', 'returns'),
+  ('FY 2024-25', 'ELSS Tax Proof Summary', 'reports/priya-iyer-fy2425-elss.pdf', 'tax_proof')
+) as v(financial_year, title, file_url, category)
 where p.email = 'priya.iyer@example.in';
 
 -- Rohit Deshpande -----------------------------------------------------
@@ -125,13 +127,14 @@ cross join (values
   ('Tata Capital Financial Services — NCD 2027', 8.15::numeric, '2027-12-05'::date, 900000::numeric, 948600::numeric)
 ) as v(issuer, coupon_rate, maturity_date, invested_amount, current_value)
 where p.email = 'rohit.deshpande@example.in';
-insert into public.client_reports (client_id, financial_year, title, file_url)
-select p.id, v.financial_year, v.title, v.file_url
+insert into public.client_reports (client_id, financial_year, title, file_url, category, mime_type)
+select p.id, v.financial_year, v.title, v.file_url, v.category::public.report_category, 'application/pdf'
 from public.profiles p
 cross join (values
-  ('FY 2025-26', 'Fixed Income Review — H1', 'reports/rohit-deshpande-fy2526-h1.pdf'),
-  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/rohit-deshpande-fy2425-annual.pdf')
-) as v(financial_year, title, file_url)
+  ('FY 2025-26', 'Fixed Income Review — H1', 'reports/rohit-deshpande-fy2526-h1.pdf', 'statement'),
+  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/rohit-deshpande-fy2425-annual.pdf', 'statement'),
+  ('FY 2024-25', 'Income Tax Return — ITR-2 Acknowledgement', 'reports/rohit-deshpande-fy2425-itr.pdf', 'returns')
+) as v(financial_year, title, file_url, category)
 where p.email = 'rohit.deshpande@example.in';
 
 -- Ananya Krishnan -----------------------------------------------------
@@ -162,14 +165,15 @@ cross join (values
   ('L&T Finance Ltd — NCD 2029', 8.45::numeric, '2029-08-12'::date, 1100000::numeric, 1172600::numeric)
 ) as v(issuer, coupon_rate, maturity_date, invested_amount, current_value)
 where p.email = 'ananya.krishnan@example.in';
-insert into public.client_reports (client_id, financial_year, title, file_url)
-select p.id, v.financial_year, v.title, v.file_url
+insert into public.client_reports (client_id, financial_year, title, file_url, category, mime_type)
+select p.id, v.financial_year, v.title, v.file_url, v.category::public.report_category, 'application/pdf'
 from public.profiles p
 cross join (values
-  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/ananya-krishnan-fy2526-h1.pdf'),
-  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/ananya-krishnan-fy2425-annual.pdf'),
-  ('FY 2023-24', 'Annual Portfolio Statement', 'reports/ananya-krishnan-fy2324-annual.pdf')
-) as v(financial_year, title, file_url)
+  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/ananya-krishnan-fy2526-h1.pdf', 'statement'),
+  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/ananya-krishnan-fy2425-annual.pdf', 'statement'),
+  ('FY 2024-25', 'Income Tax Return — ITR-2 Acknowledgement', 'reports/ananya-krishnan-fy2425-itr.pdf', 'returns'),
+  ('FY 2023-24', 'Annual Portfolio Statement', 'reports/ananya-krishnan-fy2324-annual.pdf', 'statement')
+) as v(financial_year, title, file_url, category)
 where p.email = 'ananya.krishnan@example.in';
 
 -- Vikram Singh Rathore ------------------------------------------------
@@ -200,14 +204,15 @@ cross join (values
   ('Indian Railway Finance Corporation — Series 2032', 7.19::numeric, '2032-03-09'::date, 2200000::numeric, 2325400::numeric)
 ) as v(issuer, coupon_rate, maturity_date, invested_amount, current_value)
 where p.email = 'vikram.rathore@example.in';
-insert into public.client_reports (client_id, financial_year, title, file_url)
-select p.id, v.financial_year, v.title, v.file_url
+insert into public.client_reports (client_id, financial_year, title, file_url, category, mime_type)
+select p.id, v.financial_year, v.title, v.file_url, v.category::public.report_category, 'application/pdf'
 from public.profiles p
 cross join (values
-  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/vikram-rathore-fy2526-h1.pdf'),
-  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/vikram-rathore-fy2425-annual.pdf'),
-  ('FY 2024-25', 'Capital Gains Statement', 'reports/vikram-rathore-fy2425-capgains.pdf')
-) as v(financial_year, title, file_url)
+  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/vikram-rathore-fy2526-h1.pdf', 'statement'),
+  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/vikram-rathore-fy2425-annual.pdf', 'statement'),
+  ('FY 2024-25', 'Income Tax Return — ITR-2 Acknowledgement', 'reports/vikram-rathore-fy2425-itr.pdf', 'returns'),
+  ('FY 2024-25', 'Capital Gains Statement', 'reports/vikram-rathore-fy2425-capgains.pdf', 'capital_gains')
+) as v(financial_year, title, file_url, category)
 where p.email = 'vikram.rathore@example.in';
 
 -- Meera Subramanian ---------------------------------------------------
@@ -235,13 +240,14 @@ cross join (values
   ('NABARD — Bhavishya Nirman Bond 2033', 7.4::numeric, '2033-02-01'::date, 600000::numeric, 628200::numeric)
 ) as v(issuer, coupon_rate, maturity_date, invested_amount, current_value)
 where p.email = 'meera.subramanian@example.in';
-insert into public.client_reports (client_id, financial_year, title, file_url)
-select p.id, v.financial_year, v.title, v.file_url
+insert into public.client_reports (client_id, financial_year, title, file_url, category, mime_type)
+select p.id, v.financial_year, v.title, v.file_url, v.category::public.report_category, 'application/pdf'
 from public.profiles p
 cross join (values
-  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/meera-subramanian-fy2526-h1.pdf'),
-  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/meera-subramanian-fy2425-annual.pdf')
-) as v(financial_year, title, file_url)
+  ('FY 2025-26', 'Portfolio Performance Review — H1', 'reports/meera-subramanian-fy2526-h1.pdf', 'statement'),
+  ('FY 2024-25', 'Annual Portfolio Statement', 'reports/meera-subramanian-fy2425-annual.pdf', 'statement'),
+  ('FY 2024-25', 'Income Tax Return — ITR-2 Acknowledgement', 'reports/meera-subramanian-fy2425-itr.pdf', 'returns')
+) as v(financial_year, title, file_url, category)
 where p.email = 'meera.subramanian@example.in';
 
 commit;

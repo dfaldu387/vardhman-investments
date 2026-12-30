@@ -135,14 +135,17 @@ ${where};`,
 
     if (client.reports.length) {
       lines.push(
-        `insert into public.client_reports (client_id, financial_year, title, file_url)
-select p.id, v.financial_year, v.title, v.file_url
+        `insert into public.client_reports (client_id, financial_year, title, file_url, category, mime_type)
+select p.id, v.financial_year, v.title, v.file_url, v.category::public.report_category, 'application/pdf'
 from public.profiles p
 cross join (values
 ${client.reports
-  .map((r) => `  (${sqlStr(r.financial_year)}, ${sqlStr(r.title)}, ${sqlStr(r.file_url)})`)
+  .map(
+    (r) =>
+      `  (${sqlStr(r.financial_year)}, ${sqlStr(r.title)}, ${sqlStr(r.file_url)}, ${sqlStr(r.category)})`,
+  )
   .join(",\n")}
-) as v(financial_year, title, file_url)
+) as v(financial_year, title, file_url, category)
 ${where};`,
       );
     }
@@ -212,7 +215,7 @@ async function main() {
     throw new Error(`Could not create or locate the auth user ${email}`);
   }
 
-  async function loadClient(client: SeedClient) {
+  async function loadClient(client: SeedClient, adminId: string) {
     const id = await upsertUser(client.email, {
       full_name: client.full_name,
       phone: client.phone,
@@ -256,15 +259,9 @@ async function main() {
         .insert(client.bonds.map((b) => ({ client_id: id, ...b })));
       if (error) throw error;
     }
-    if (client.reports.length) {
-      const { error } = await db
-        .from("client_reports")
-        .insert(client.reports.map((r) => ({ client_id: id, ...r })));
-      if (error) throw error;
-    }
-
     // Upload a real (placeholder) PDF for each statement so the download path
     // is exercisable end to end rather than failing on a missing object.
+    const sizes = new Map<string, number>();
     for (const r of client.reports) {
       const pdf = buildPdf([
         { text: "Vardhman Investment", size: 20 },
@@ -273,10 +270,24 @@ async function main() {
         { text: "", size: 11 },
         { text: "This is placeholder seed data, not a real statement.", size: 10 },
       ]);
+      sizes.set(r.file_url, pdf.byteLength);
 
       const { error } = await db.storage
         .from("client-reports")
         .upload(r.file_url, pdf, { contentType: "application/pdf", upsert: true });
+      if (error) throw error;
+    }
+
+    if (client.reports.length) {
+      const { error } = await db.from("client_reports").insert(
+        client.reports.map((r) => ({
+          client_id: id,
+          ...r,
+          mime_type: "application/pdf",
+          file_size: sizes.get(r.file_url) ?? null,
+          uploaded_by: adminId,
+        })),
+      );
       if (error) throw error;
     }
 
@@ -308,7 +319,7 @@ async function main() {
   console.log(`  ✓ ${SEED_ADMIN.full_name.padEnd(24)} (admin)`);
 
   for (const client of SEED_CLIENTS) {
-    await loadClient(client);
+    await loadClient(client, adminId);
   }
 
   console.log(`\nDone. Every seeded account signs in with: ${password}\n`);
