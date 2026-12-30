@@ -12,10 +12,11 @@
  * Models a real browser cookie jar — honouring Max-Age=0 deletions — because
  * replaying a cookie by hand would not reflect what a browser sends next.
  */
-import { sealData } from "iron-session";
 import { config } from "dotenv";
-import { Pool } from "pg";
+
 config({ path: ".env.local" });
+
+import { pool, sealedFor } from "./test-session";
 
 const BASE = process.argv[2] ?? "http://localhost:3100";
 
@@ -47,23 +48,8 @@ class Jar {
   }
 }
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-
-/** Mints the same sealed cookie signInAction would, so no UI driving is needed. */
-async function cookieFor(email: string): Promise<string> {
-  const { rows } = await pool.query(
-    "select id, role from public.profiles where email = $1",
-    [email],
-  );
-  if (!rows[0]) throw new Error(`no profile for ${email} — run scripts/pg-seed.ts`);
-  return sealData(
-    { userId: rows[0].id, role: rows[0].role },
-    { password: process.env.SESSION_SECRET! },
-  );
-}
-
 async function main() {
-  const sealed = await cookieFor("admin@vardhmaninvestment.in");
+  const sealed = await sealedFor("admin@vardhmaninvestment.in");
 
   const jar = new Jar();
   jar.set("vi_session", sealed);
@@ -133,7 +119,7 @@ async function main() {
   // routing matrix so that narrowing did not open anything up.
   console.log("\nRoute guards");
 
-  const clientCookie = await cookieFor("arjun.mehta@example.in");
+  const clientCookie = await sealedFor("arjun.mehta@example.in");
 
   const cases: [string, string | null, string, number, string | null][] = [
     ["owner",     sealed,       "/admin",           200, null],

@@ -8,9 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "db:seed": "tsx scripts/seed.ts",
-    "db:seed:sql": "tsx scripts/seed.ts --emit-sql",
-    "verify:rls": "tsx scripts/verify-rls.ts",
+    "db:seed": "tsx scripts/pg-seed.ts && tsx scripts/pg-seed-holdings.ts",
+    "verify:data": "tsx --tsconfig scripts/tsconfig.verify.json scripts/verify-data.ts",
     "verify:pages": "tsx scripts/verify-pages.ts",
     "verify:uploads": "tsx scripts/verify-uploads.ts",
     "verify:signout": "tsx scripts/verify-signout.ts"

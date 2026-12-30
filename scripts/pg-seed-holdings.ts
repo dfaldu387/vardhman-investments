@@ -4,14 +4,21 @@
  *
  *   npx tsx scripts/pg-seed-holdings.ts
  */
+import fs from "node:fs";
+import path from "node:path";
 import { Pool } from "pg";
 import { config } from "dotenv";
 import { SEED_CLIENTS } from "./seed-data";
+import { buildPdf } from "./make-pdf";
 
 config({ path: ".env.local" });
 config({ path: ".env" });
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+/** Where the app serves documents from — see UPLOAD_DIR in src/lib/env.ts. */
+const UPLOAD_DIR =
+  process.env.UPLOAD_DIR ?? "/var/www/html/vardhman-investments/uploads";
 
 async function seed() {
   const client = await pool.connect();
@@ -80,19 +87,37 @@ async function seed() {
       }
 
       // ---- client_reports (upsert by unique key) ------------------------------
+      // A placeholder PDF is written for each document, so the download route
+      // has real bytes to serve. Metadata without a file on disk makes
+      // /api/reports/[id]/download answer 404 and the whole path untestable.
       for (const r of sc.reports) {
+        const pdf = buildPdf([
+          { text: "Vardhman Investment", size: 20 },
+          { text: r.title, size: 14 },
+          { text: `${sc.full_name} · ${r.financial_year}`, size: 11 },
+          { text: "", size: 11 },
+          { text: "This is placeholder seed data, not a real statement.", size: 10 },
+        ]);
+
+        const absPath = path.join(UPLOAD_DIR, r.file_url);
+        fs.mkdirSync(path.dirname(absPath), { recursive: true });
+        fs.writeFileSync(absPath, pdf);
+
         await client.query(
           `INSERT INTO client_reports
              (client_id, financial_year, title, category, file_url, file_size, mime_type)
            VALUES ($1, $2, $3, $4, $5, $6, $7)
-           ON CONFLICT (client_id, financial_year, category, title) DO NOTHING`,
+           ON CONFLICT (client_id, financial_year, category, title) DO UPDATE SET
+             file_url  = EXCLUDED.file_url,
+             file_size = EXCLUDED.file_size,
+             mime_type = EXCLUDED.mime_type`,
           [
             clientId,
             r.financial_year,
             r.title,
             r.category,
             r.file_url,
-            null,
+            pdf.byteLength,
             "application/pdf",
           ],
         );

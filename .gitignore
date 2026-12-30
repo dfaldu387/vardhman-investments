@@ -17,3 +17,6 @@ next-env.d.ts
 # Supabase CLI local state
 supabase/.branches
 supabase/.temp
+
+# Locally seeded client documents (regenerate with npm run db:seed)
+.uploads/

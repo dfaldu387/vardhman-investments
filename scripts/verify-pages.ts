@@ -3,22 +3,21 @@
  *
  *   npx tsx scripts/verify-pages.ts [baseUrl]
  *
- * Signs in through @supabase/ssr itself (capturing the cookies it writes, so
- * nothing is forged), then requests each route as that user and asserts what
- * the HTML does and does not contain. This is the permission model verified at
- * the rendering layer, complementing scripts/verify-rls.ts at the data layer.
+ * Signs in by sealing the same iron-session cookie signInAction seals — same
+ * secret, same payload, same library, so nothing is forged — then requests each
+ * route as that user and asserts what the HTML does and does not contain.
+ *
+ * The PostgreSQL build has no RLS (see scripts/pg-schema.sql), so this is the
+ * primary evidence that the permission model holds: it is asserted at the layer
+ * that now enforces it. scripts/verify-data.ts covers the loaders underneath.
  */
-import { createServerClient } from "@supabase/ssr";
 import { config } from "dotenv";
 import { SEED_CLIENTS } from "./seed-data";
+import { cookieFor, pool, userFor } from "./test-session";
 
 config({ path: ".env.local" });
 
 const BASE = process.argv[2] ?? "http://localhost:3100";
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const service = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const password = process.env.SEED_DEFAULT_PASSWORD ?? "Vardhman@2026";
 
 let failures = 0;
 function check(name: string, pass: boolean, detail = "") {
@@ -26,39 +25,11 @@ function check(name: string, pass: boolean, detail = "") {
   if (!pass) failures += 1;
 }
 
-/** Signs in and returns the Cookie header @supabase/ssr would have set. */
-async function cookieFor(email: string): Promise<string> {
-  const jar = new Map<string, string>();
-  const supabase = createServerClient(url, anon, {
-    cookies: {
-      getAll: () => [...jar.entries()].map(([name, value]) => ({ name, value })),
-      setAll: (toSet) => {
-        for (const { name, value } of toSet) jar.set(name, value);
-      },
-    },
-  });
-
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(`sign-in failed for ${email}: ${error.message}`);
-
-  return [...jar.entries()].map(([n, v]) => `${n}=${encodeURIComponent(v)}`).join("; ");
-}
-
-/** Resolves a seeded client's user id through the service role. */
+/** Resolves a seeded account's id straight from the database. */
 async function idFor(email: string): Promise<string> {
-  const res = await fetch(
-    `${url}/rest/v1/profiles?email=eq.${encodeURIComponent(email)}&select=id`,
-    {
-      headers: {
-        apikey: service,
-        Authorization: `Bearer ${service}`,
-      },
-    },
-  );
-  const rows = (await res.json()) as { id: string }[];
-  if (!rows?.[0]?.id) throw new Error(`no profile for ${email}`);
-  return rows[0].id;
+  return (await userFor(email)).id;
 }
+
 
 async function get(path: string, cookie?: string) {
   const res = await fetch(`${BASE}${path}`, {
@@ -372,7 +343,9 @@ async function main() {
   process.exit(failures === 0 ? 0 : 1);
 }
 
-main().catch((err) => {
+main()
+  .finally(() => pool.end())
+  .catch((err) => {
   console.error("\nVerification error:", err?.message ?? err);
   process.exit(1);
 });
