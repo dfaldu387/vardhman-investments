@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
+import { queryOne } from "@/lib/db";
 import type { AppSettings } from "@/types/database";
 
 export const FALLBACK_SETTINGS: AppSettings = {
@@ -15,18 +15,7 @@ export const FALLBACK_SETTINGS: AppSettings = {
   updated_by: null,
 };
 
-/**
- * Firm settings, readable by any signed-in user (the portal needs the support
- * address and store links). Falls back to sane defaults if the row is missing,
- * so a half-migrated database degrades rather than crashes.
- */
 export async function getAppSettings(): Promise<AppSettings> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("app_settings")
-    .select("*")
-    .eq("singleton", true)
-    .maybeSingle();
-
-  return (data as AppSettings | null) ?? FALLBACK_SETTINGS;
+  const data = await queryOne<AppSettings>("SELECT * FROM app_settings WHERE singleton = true");
+  return data ?? FALLBACK_SETTINGS;
 }

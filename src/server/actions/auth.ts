@@ -3,7 +3,10 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import bcrypt from "bcryptjs";
+import { queryOne } from "@/lib/db";
+import { getSession } from "@/lib/session";
+import type { AppRole } from "@/types/database";
 
 const credentialsSchema = z.object({
   email: z.string().trim().min(1, "Enter your e-mail address.").email("That e-mail does not look right."),
@@ -16,10 +19,6 @@ export interface SignInState {
   fieldErrors?: { email?: string; password?: string };
 }
 
-/**
- * Password sign-in. The role redirect is decided here, on the server, from the
- * `profiles` row — never from anything the browser supplied.
- */
 export async function signInAction(
   _prev: SignInState,
   formData: FormData,
@@ -40,27 +39,25 @@ export async function signInAction(
     };
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: parsed.data.email,
-    password: parsed.data.password,
-  });
+  const user = await queryOne<{ id: string; password_hash: string; role: AppRole }>(
+    `SELECT u.id, u.password_hash, p.role
+     FROM users u JOIN profiles p ON p.id = u.id
+     WHERE u.email = $1`,
+    [parsed.data.email.toLowerCase()],
+  );
 
-  if (error || !data.user) {
-    // Deliberately vague: do not reveal whether the address is registered.
+  if (!user || !(await bcrypt.compare(parsed.data.password, user.password_hash))) {
     return { error: "Those credentials did not match an account." };
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", data.user.id)
-    .maybeSingle();
+  const session = await getSession();
+  session.userId = user.id;
+  session.role = user.role;
+  await session.save();
 
-  const home = profile?.role === "admin" ? "/admin" : "/portal";
+  const home = user.role === "admin" ? "/admin" : "/portal";
   const requested = parsed.data.next;
-  const target =
-    requested && requested.startsWith(home) ? requested : home;
+  const target = requested && requested.startsWith(home) ? requested : home;
 
   revalidatePath("/", "layout");
   redirect(target);

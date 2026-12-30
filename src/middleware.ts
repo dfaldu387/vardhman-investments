@@ -1,28 +1,41 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { homeForRole, updateSession } from "@/lib/supabase/middleware";
+import { unsealData } from "iron-session";
+import type { SessionData } from "@/lib/session";
 
-/**
- * Edge guard. First of three layers:
- *   1. this middleware        — keeps users out of the wrong route tree
- *   2. requireAdmin/Client()  — server-side assertion inside each page
- *   3. Postgres RLS           — authoritative, enforced on every row
- */
+export const ADMIN_HOME = "/admin";
+export const CLIENT_HOME = "/portal";
+
+function homeForRole(role: string | undefined): string {
+  return role === "admin" ? ADMIN_HOME : CLIENT_HOME;
+}
+
+/** Decode the iron-session cookie using Web Crypto (Edge-compatible). */
+async function readSession(request: NextRequest): Promise<Partial<SessionData>> {
+  const raw = request.cookies.get("vi_session")?.value;
+  if (!raw) return {};
+  try {
+    return await unsealData<SessionData>(raw, { password: process.env.SESSION_SECRET! });
+  } catch {
+    return {};
+  }
+}
+
 export async function middleware(request: NextRequest) {
-  const { response, user, role } = await updateSession(request);
+  const response = NextResponse.next();
+  const { userId, role } = await readSession(request);
+
   const { pathname, search } = request.nextUrl;
 
   const isAuthRoute = pathname === "/" || pathname.startsWith("/auth");
   const isAdminRoute = pathname.startsWith("/admin");
   const isClientRoute = pathname.startsWith("/portal");
-  // Shared by both roles: reachable signed in, whatever the role.
   const isAccountRoute =
     pathname === "/profile" ||
     pathname === "/settings" ||
     pathname.startsWith("/profile/") ||
     pathname.startsWith("/settings/");
 
-  // Signed out: everything but the login screen redirects to it.
-  if (!user) {
+  if (!userId) {
     if (isAdminRoute || isClientRoute || isAccountRoute) {
       const login = request.nextUrl.clone();
       login.pathname = "/";
@@ -35,7 +48,6 @@ export async function middleware(request: NextRequest) {
 
   const home = homeForRole(role);
 
-  // Signed in: bounce away from the login screen to the right portal.
   if (isAuthRoute && !pathname.startsWith("/auth/callback")) {
     const target = request.nextUrl.clone();
     const requested = request.nextUrl.searchParams.get("next");
@@ -45,7 +57,6 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(target);
   }
 
-  // Wrong tree for this role.
   if ((isAdminRoute && role !== "admin") || (isClientRoute && role !== "client")) {
     const target = request.nextUrl.clone();
     target.pathname = home;
@@ -58,11 +69,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    /*
-     * Everything except Next internals and static assets. Keeping the auth
-     * cookie refresh on every page request is what prevents mid-session
-     * expiry from logging people out unexpectedly.
-     */
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

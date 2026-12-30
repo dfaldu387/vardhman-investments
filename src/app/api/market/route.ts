@@ -1,17 +1,12 @@
 import { NextResponse } from "next/server";
 import { fetchIndexQuotes } from "@/lib/market";
-import { createClient } from "@/lib/supabase/server";
+import { getSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-/** Index quotes for the top ticker. Signed-in users only. */
 export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  const session = await getSession();
+  if (!session.userId) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

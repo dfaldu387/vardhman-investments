@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
 import { PageHeader } from "@/components/shell/page-header";
 import {
   BondsManager,
@@ -10,32 +10,13 @@ import type { BondHolding } from "@/types/database";
 
 export const metadata: Metadata = { title: "Bonds & debentures" };
 
-/**
- * Bonds and client names are fetched separately and joined in memory. Avoiding
- * a PostgREST embed keeps the query unambiguous and the row types exact.
- */
 async function loadBonds() {
-  const supabase = await createClient();
-
-  const [bondsRes, clientsRes] = await Promise.all([
-    supabase
-      .from("bond_holdings")
-      .select("*")
-      .order("maturity_date", { ascending: true }),
-    supabase
-      .from("profiles")
-      .select("id, full_name, email")
-      .eq("role", "client")
-      .order("full_name", { ascending: true }),
+  const [bonds, clients] = await Promise.all([
+    query<BondHolding>("SELECT * FROM bond_holdings ORDER BY maturity_date ASC"),
+    query<BondClientOption>("SELECT id, full_name, email FROM profiles WHERE role = 'client' ORDER BY full_name ASC"),
   ]);
 
-  if (bondsRes.error) throw new Error(bondsRes.error.message);
-  if (clientsRes.error) throw new Error(clientsRes.error.message);
-
-  return {
-    bonds: (bondsRes.data ?? []) as BondHolding[],
-    clients: (clientsRes.data ?? []) as BondClientOption[],
-  };
+  return { bonds, clients };
 }
 
 export default async function AdminBondsPage() {

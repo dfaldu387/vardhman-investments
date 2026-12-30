@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { query, queryOne } from "@/lib/db";
 import {
   bondSchema,
   deleteBondSchema,
@@ -36,28 +36,21 @@ export async function createBondAction(
   const session = await getSession();
   if (!session || session.profile.role !== "admin") return NOT_AUTHORIZED;
 
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("bond_holdings")
-    .insert({
-      client_id: parsed.data.clientId,
-      issuer: parsed.data.issuer,
-      coupon_rate: parsed.data.couponRate,
-      maturity_date: parsed.data.maturityDate,
-      invested_amount: parsed.data.investedAmount,
-      current_value: parsed.data.currentValue,
-    })
-    .select("id")
-    .single();
-
-  if (error || !data) {
+  try {
+    const row = await queryOne<{ id: string }>(
+      `INSERT INTO bond_holdings (client_id, issuer, coupon_rate, maturity_date, invested_amount, current_value)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [parsed.data.clientId, parsed.data.issuer, parsed.data.couponRate,
+       parsed.data.maturityDate, parsed.data.investedAmount, parsed.data.currentValue],
+    );
+    if (!row) return { ok: false, error: "The bond could not be saved. Please try again." };
+    revalidatePath("/admin");
+    revalidatePath("/admin/bonds");
+    revalidatePath("/portal");
+    return { ok: true, data: { id: row.id } };
+  } catch {
     return { ok: false, error: "The bond could not be saved. Please try again." };
   }
-
-  revalidatePath("/admin");
-  revalidatePath("/admin/bonds");
-  revalidatePath("/portal");
-  return { ok: true, data: { id: data.id } };
 }
 
 export async function updateBondAction(
@@ -75,27 +68,21 @@ export async function updateBondAction(
   const session = await getSession();
   if (!session || session.profile.role !== "admin") return NOT_AUTHORIZED;
 
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("bond_holdings")
-    .update({
-      client_id: parsed.data.clientId,
-      issuer: parsed.data.issuer,
-      coupon_rate: parsed.data.couponRate,
-      maturity_date: parsed.data.maturityDate,
-      invested_amount: parsed.data.investedAmount,
-      current_value: parsed.data.currentValue,
-    })
-    .eq("id", parsed.data.bondId);
-
-  if (error) {
+  try {
+    await query(
+      `UPDATE bond_holdings SET client_id=$1, issuer=$2, coupon_rate=$3,
+       maturity_date=$4, invested_amount=$5, current_value=$6 WHERE id=$7`,
+      [parsed.data.clientId, parsed.data.issuer, parsed.data.couponRate,
+       parsed.data.maturityDate, parsed.data.investedAmount, parsed.data.currentValue,
+       parsed.data.bondId],
+    );
+    revalidatePath("/admin");
+    revalidatePath("/admin/bonds");
+    revalidatePath("/portal");
+    return { ok: true };
+  } catch {
     return { ok: false, error: "The bond could not be updated. Please try again." };
   }
-
-  revalidatePath("/admin");
-  revalidatePath("/admin/bonds");
-  revalidatePath("/portal");
-  return { ok: true };
 }
 
 export async function deleteBondAction(input: { bondId: string }): Promise<ActionResult> {
@@ -107,18 +94,13 @@ export async function deleteBondAction(input: { bondId: string }): Promise<Actio
   const session = await getSession();
   if (!session || session.profile.role !== "admin") return NOT_AUTHORIZED;
 
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("bond_holdings")
-    .delete()
-    .eq("id", parsed.data.bondId);
-
-  if (error) {
+  try {
+    await query("DELETE FROM bond_holdings WHERE id = $1", [parsed.data.bondId]);
+    revalidatePath("/admin");
+    revalidatePath("/admin/bonds");
+    revalidatePath("/portal");
+    return { ok: true };
+  } catch {
     return { ok: false, error: "The bond could not be removed. Please try again." };
   }
-
-  revalidatePath("/admin");
-  revalidatePath("/admin/bonds");
-  revalidatePath("/portal");
-  return { ok: true };
 }

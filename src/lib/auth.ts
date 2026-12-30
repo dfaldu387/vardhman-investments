@@ -1,7 +1,8 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getSession as getIronSession } from "@/lib/session";
+import { queryOne } from "@/lib/db";
 import type { AppRole, ClientPermissions, Profile } from "@/types/database";
 
 export interface SessionContext {
@@ -11,24 +12,17 @@ export interface SessionContext {
 
 /** Resolves the signed-in user's profile, or sends them to the login screen. */
 export async function requireSession(): Promise<SessionContext> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const session = await getIronSession();
+  if (!session.userId) redirect("/");
 
-  if (!user) redirect("/");
+  const profile = await queryOne<Profile>(
+    "SELECT * FROM profiles WHERE id = $1",
+    [session.userId],
+  );
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  // Authenticated but un-provisioned: the handle_new_user trigger should have
-  // created this row. Signing out is safer than guessing a role.
   if (!profile) redirect("/auth/signout");
 
-  return { userId: user.id, profile: profile as Profile };
+  return { userId: session.userId, profile };
 }
 
 async function requireRole(role: AppRole): Promise<SessionContext> {
@@ -48,39 +42,25 @@ export const DEFAULT_PERMISSIONS: Omit<ClientPermissions, "client_id" | "updated
   can_download_reports: false,
 };
 
-/**
- * Permission flags for a client. Absent row means no access: a missing record
- * must never read as "allow".
- */
 export async function getClientPermissions(
   clientId: string,
 ): Promise<Omit<ClientPermissions, "client_id" | "updated_at">> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("client_permissions")
-    .select("view_mutual_funds, view_bonds, can_download_reports")
-    .eq("client_id", clientId)
-    .maybeSingle();
-
-  return data ?? DEFAULT_PERMISSIONS;
+  const row = await queryOne<Pick<ClientPermissions, "view_mutual_funds" | "view_bonds" | "can_download_reports">>(
+    "SELECT view_mutual_funds, view_bonds, can_download_reports FROM client_permissions WHERE client_id = $1",
+    [clientId],
+  );
+  return row ?? DEFAULT_PERMISSIONS;
 }
 
-/**
- * Non-redirecting session lookup, for Server Actions where a thrown redirect
- * would be the wrong response. Returns null when signed out or unprovisioned.
- */
+/** Non-redirecting session lookup for Server Actions. */
 export async function getSession(): Promise<SessionContext | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const session = await getIronSession();
+  if (!session.userId) return null;
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profile = await queryOne<Profile>(
+    "SELECT * FROM profiles WHERE id = $1",
+    [session.userId],
+  );
 
-  return profile ? { userId: user.id, profile: profile as Profile } : null;
+  return profile ? { userId: session.userId, profile } : null;
 }

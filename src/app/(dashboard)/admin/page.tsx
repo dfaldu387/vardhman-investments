@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Landmark, Layers, Users, Wallet } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
 import { computeReturns } from "@/lib/format";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,18 +15,13 @@ import type { AdminPortfolioTotals } from "@/types/database";
 
 export const metadata: Metadata = { title: "Overview" };
 
-/** Aggregates come from Postgres so the page is two round-trips, not N. */
 async function loadOverview() {
-  const supabase = await createClient();
-
-  const [totalsRes, clients] = await Promise.all([
-    supabase.rpc("admin_portfolio_totals"),
+  const [totalsRows, clients] = await Promise.all([
+    query<AdminPortfolioTotals>("SELECT * FROM admin_portfolio_totals()"),
     loadCustomerRows(),
   ]);
 
-  if (totalsRes.error) throw new Error(totalsRes.error.message);
-
-  const totals = (totalsRes.data as AdminPortfolioTotals[] | null)?.[0] ?? null;
+  const totals = totalsRows[0] ?? null;
   return { totals, clients };
 }
 

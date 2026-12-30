@@ -1,4 +1,3 @@
-/** Fail loudly at boot rather than with an opaque fetch error later. */
 function required(name: string, value: string | undefined): string {
   if (!value || value.trim() === "") {
     throw new Error(
@@ -8,11 +7,11 @@ function required(name: string, value: string | undefined): string {
   return value;
 }
 
-export const SUPABASE_URL = () =>
-  required("NEXT_PUBLIC_SUPABASE_URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
+export const DATABASE_URL = () =>
+  required("DATABASE_URL", process.env.DATABASE_URL);
 
-export const SUPABASE_ANON_KEY = () =>
-  required("NEXT_PUBLIC_SUPABASE_ANON_KEY", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+export const SESSION_SECRET = () =>
+  required("SESSION_SECRET", process.env.SESSION_SECRET);
 
-export const SUPABASE_SERVICE_ROLE_KEY = () =>
-  required("SUPABASE_SERVICE_ROLE_KEY", process.env.SUPABASE_SERVICE_ROLE_KEY);
+export const UPLOAD_DIR = () =>
+  process.env.UPLOAD_DIR ?? "/var/www/html/vardhman-investments/uploads";

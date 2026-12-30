@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getClientPermissions, requireClient } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
 import { getAppSettings } from "@/lib/settings";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,20 +12,14 @@ export const metadata: Metadata = { title: "Reports & returns" };
 export default async function PortalReportsPage() {
   const { userId } = await requireClient();
 
-  const supabase = await createClient();
-  const [permissions, settings, reportsRes] = await Promise.all([
+  const [permissions, settings, reports] = await Promise.all([
     getClientPermissions(userId),
     getAppSettings(),
-    supabase
-      .from("client_reports")
-      .select("*")
-      .eq("client_id", userId)
-      .order("financial_year", { ascending: false })
-      .order("created_at", { ascending: false }),
+    query<ClientReport>(
+      "SELECT * FROM client_reports WHERE client_id = $1 ORDER BY financial_year DESC, created_at DESC",
+      [userId],
+    ),
   ]);
-
-  if (reportsRes.error) throw new Error(reportsRes.error.message);
-  const reports = (reportsRes.data ?? []) as ClientReport[];
 
   const years = new Set(reports.map((r) => r.financial_year)).size;
   const returnsFiled = reports.filter((r) => r.category === "returns").length;

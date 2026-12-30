@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
 import { loadDocumentRows } from "@/lib/admin-documents";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,14 +12,10 @@ export const metadata: Metadata = { title: "Reports & returns" };
 export default async function AdminReportsPage() {
   await requireAdmin();
 
-  const supabase = await createClient();
-  const [rows, summaryRes] = await Promise.all([
+  const [rows, summary] = await Promise.all([
     loadDocumentRows(),
-    supabase.rpc("admin_report_summary"),
+    query<AdminReportSummary>("SELECT * FROM admin_report_summary()"),
   ]);
-
-  if (summaryRes.error) throw new Error(summaryRes.error.message);
-  const summary = (summaryRes.data as AdminReportSummary[] | null) ?? [];
 
   const clients = summary.map((row) => ({
     id: row.client_id,
