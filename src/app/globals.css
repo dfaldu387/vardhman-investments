@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   Vardhman Investment — institutional fintech design tokens
+   Light slate canvas · white cards · 1px borders · deep navy accent
+   Series colours are the validated 3-slot categorical palette
+   (blue / orange / aqua) — see README "Design system".
+   ------------------------------------------------------------------ */
+
+@theme {
+  --color-canvas: hsl(213 28% 96.5%);
+  --color-background: hsl(0 0% 100%);
+  --color-foreground: hsl(215 30% 17%);
+
+  --color-card: hsl(0 0% 100%);
+  --color-card-foreground: hsl(215 30% 17%);
+
+  --color-popover: hsl(0 0% 100%);
+  --color-popover-foreground: hsl(215 30% 17%);
+
+  --color-primary: hsl(214 52% 22%);
+  --color-primary-hover: hsl(214 52% 17%);
+  --color-primary-foreground: hsl(0 0% 100%);
+  --color-primary-subtle: hsl(214 44% 95%);
+
+  --color-secondary: hsl(213 28% 96%);
+  --color-secondary-foreground: hsl(215 30% 24%);
+
+  --color-muted: hsl(213 28% 96%);
+  --color-muted-foreground: hsl(215 16% 46%);
+
+  --color-accent: hsl(213 30% 94%);
+  --color-accent-foreground: hsl(215 30% 20%);
+
+  --color-destructive: hsl(350 74% 42%);
+  --color-destructive-foreground: hsl(0 0% 100%);
+
+  --color-border: hsl(214 24% 90%);
+  --color-border-strong: hsl(214 20% 84%);
+  --color-input: hsl(214 24% 88%);
+  --color-ring: hsl(214 52% 32%);
+
+  /* Directional — strictly gains / losses, never decoration */
+  --color-gain: hsl(162 88% 24%);
+  --color-gain-subtle: hsl(152 60% 95%);
+  --color-loss: hsl(348 76% 40%);
+  --color-loss-subtle: hsl(350 70% 96%);
+
+  /* Status — reserved, never reused as a series colour */
+  --color-warning: hsl(32 90% 36%);
+  --color-warning-subtle: hsl(42 92% 94%);
+  --color-info: hsl(212 72% 38%);
+  --color-info-subtle: hsl(212 80% 96%);
+
+  /* Categorical series (validated: adjacent + all-pairs, light mode) */
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-series-3: #00b894;
+
+  --color-grid: hsl(214 24% 92%);
+
+  --radius-card: 0.625rem;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+
+  --shadow-card: 0 1px 2px 0 hsl(215 30% 17% / 0.04);
+  --shadow-raised: 0 1px 3px 0 hsl(215 30% 17% / 0.07),
+    0 1px 2px -1px hsl(215 30% 17% / 0.05);
+  --shadow-overlay: 0 16px 48px -12px hsl(215 40% 14% / 0.22);
+
+  /* Overlay / panel motion. Durations stay short so the UI feels instant;
+     prefers-reduced-motion collapses them below. */
+  --animate-overlay-in: overlay-in 0.16s ease-out both;
+  --animate-overlay-out: overlay-out 0.14s ease-in both;
+  --animate-dialog-in: dialog-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-dialog-out: dialog-out 0.14s ease-in both;
+  --animate-sheet-in: sheet-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-sheet-out: sheet-out 0.16s ease-in both;
+  --animate-popover-in: popover-in 0.13s ease-out both;
+  --animate-popover-out: popover-out 0.1s ease-in both;
+  --animate-ticker: ticker 48s linear infinite;
+}
+
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes dialog-out {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+}
+@keyframes sheet-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes sheet-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+@keyframes popover-in {
+  from { opacity: 0; transform: translateY(-2px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes popover-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv05" 1, "cv11" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Every monetary / percentage / XIRR figure aligns on the digit grid */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-primary-subtle);
+  }
+
+  /* Recharts: keep the surface ring crisp and the focus halo off the svg */
+  .recharts-wrapper:focus,
+  .recharts-surface:focus {
+    outline: none;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: var(--color-border-strong);
+    border-radius: 9999px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
